@@ -1,0 +1,8 @@
+body {
+  margin: 0 auto;
+  padding: 1rem;
+  max-width: 72rem;
+  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  line-height: 1.6;
+  color: #1a1a1a;
+}
