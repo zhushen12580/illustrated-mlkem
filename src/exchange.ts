@@ -1,6 +1,7 @@
 // One continuous ML-KEM-768 exchange (KeyGen → Encaps → Decaps) recorded as Steps for the page.
-import { hexToBytes } from '@noble/hashes/utils.js';
-import { keygen } from './mlkem';
+import { bytesToHex, concatBytes, hexToBytes } from '@noble/hashes/utils.js';
+import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
+import { decaps, encaps, keygen } from './mlkem';
 import type { Step } from './trace';
 
 // d, z: ACVP ML-KEM-keyGen-FIPS203 tcId 26; m: ACVP ML-KEM-encapDecap-FIPS203 encapsulation tcId 26.
@@ -13,14 +14,40 @@ export const DEFAULT = {
 };
 
 export type ExchangeInput = { d: Uint8Array; z: Uint8Array; m: Uint8Array; tamper: boolean };
-export type ExchangeResult = { input: ExchangeInput; steps: Step[]; ek: Uint8Array; dk: Uint8Array };
+export type ExchangeResult = {
+  input: ExchangeInput; steps: Step[]; ek: Uint8Array; dk: Uint8Array;
+  c: Uint8Array; cDec: Uint8Array; kEnc: Uint8Array; kDec: Uint8Array; rejected: boolean; mismatches: string[];
+};
 
 export const defaultInput = (): ExchangeInput => ({
   d: hexToBytes(DEFAULT.d), z: hexToBytes(DEFAULT.z), m: hexToBytes(DEFAULT.m), tamper: false,
 });
 
+// tamper flips bit 0 of c[0] before Decaps.
 export function runExchange(input: ExchangeInput): ExchangeResult {
   const steps: Step[] = [];
-  const { ek, dk } = keygen(input.d, input.z, (s) => steps.push(s));
-  return { input, steps, ek, dk };
+  const rec = (s: Step) => steps.push(s);
+  const { ek, dk } = keygen(input.d, input.z, rec);
+  const { K: kEnc, c } = encaps(ek, input.m, rec);
+  const cDec = c.slice();
+  if (input.tamper) cDec[0] ^= 1;
+  const kDec = decaps(dk, cDec, rec);
+  const cPrime = steps.find((s) => s.id === 'de.cPrime')!.values;
+  const rejected = cPrime.some((b, i) => b !== cDec[i]);
+  const r = { input, steps, ek, dk, c, cDec, kEnc, kDec, rejected };
+  return { ...r, mismatches: crossCheck(r) };
+}
+
+// Re-runs the same exchange with @noble/post-quantum; returns the names of values that differ.
+export function crossCheck(r: Omit<ExchangeResult, 'mismatches'>): string[] {
+  const { d, z, m, tamper } = r.input;
+  const { publicKey, secretKey } = ml_kem768.keygen(concatBytes(d, z));
+  const { cipherText, sharedSecret } = ml_kem768.encapsulate(publicKey, m);
+  const cDec = cipherText.slice();
+  if (tamper) cDec[0] ^= 1;
+  const pairs: [string, Uint8Array, Uint8Array][] = [
+    ['ek', r.ek, publicKey], ['dk', r.dk, secretKey], ['c', r.c, cipherText],
+    ['K(Encaps)', r.kEnc, sharedSecret], ['K(Decaps)', r.kDec, ml_kem768.decapsulate(cDec, secretKey)],
+  ];
+  return pairs.filter(([, ours, noble]) => bytesToHex(ours) !== bytesToHex(noble)).map(([name]) => name);
 }

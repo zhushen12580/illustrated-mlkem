@@ -109,3 +109,45 @@ describe('keygen mapping', () => {
     expect(ids).not.toContain('kg.z');
   });
 });
+
+describe('encaps/decaps mapping', () => {
+  const { steps } = runExchange(defaultInput());
+  const tampered = runExchange({ ...defaultInput(), tamper: true }).steps;
+  const direct = (id: string, i: number, ss = steps) => upstream(ss, id, i).direct;
+  const of = (refs: { step: string; indices: number[] }[], id: string) => refs.find((r) => r.step === id)?.indices;
+
+  it('c bytes map to u and v coefficients', () => {
+    expect(direct('en.c', 0)).toEqual([{ step: 'en.u', indices: [0] }]);
+    expect(direct('en.c', 960)).toEqual([{ step: 'en.v', indices: [0, 1] }]);
+  });
+
+  it('u coefficient maps to the transposed column of A, all of yHat and e1', () => {
+    const src = direct('en.u', 0);
+    expect(of(src, 'kg.A')).toEqual([...range(0, 256), ...range(768, 1024), ...range(1536, 1792)]);
+    expect(of(src, 'en.yHat')).toEqual(range(0, 768));
+    expect(of(src, 'en.e1')).toEqual([0]);
+  });
+
+  it('w uses sHat bytes from dk', () => {
+    expect(of(direct('de.w', 0), 'kg.dk')).toEqual(range(0, 1152));
+  });
+
+  it('Kbar comes from z in dk and the whole received c', () => {
+    expect(direct('de.Kbar', 0)).toEqual([
+      { step: 'kg.dk', indices: range(2368, 2400) },
+      { step: 'de.c', indices: range(0, 1088) },
+    ]);
+  });
+
+  it('final K follows the rejection branch', () => {
+    expect(direct('de.K', 0)).toEqual([{ step: 'de.Kprime', indices: [0] }]);
+    expect(direct('de.K', 0, tampered)).toEqual([{ step: 'de.Kbar', indices: [0] }]);
+  });
+
+  it('upstream from de.K is fast and reaches d', () => {
+    const t0 = performance.now();
+    const r = upstream(steps, 'de.K', 0);
+    expect(performance.now() - t0).toBeLessThan(500);
+    expect(r.indirect.map((x) => x.step)).toContain('kg.d');
+  });
+});

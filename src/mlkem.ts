@@ -1,7 +1,7 @@
 // ML-KEM-768 per FIPS 203. Teaching implementation: not constant-time, do not use in production.
 import { sha3_256, sha3_512, shake128, shake256 } from '@noble/hashes/sha3.js';
 import { concatBytes } from '@noble/hashes/utils.js';
-import { type Ref, type Section, type Step, concat, encodeSrc, range } from './trace';
+import { type Ref, type Section, type Step, concat, decodeSrc, encodeSrc, range } from './trace';
 
 export const Q = 3329, K = 3;
 const ETA1 = 2, ETA2 = 2, DU = 10, DV = 4;
@@ -219,8 +219,8 @@ export function keygen(d: Uint8Array, z: Uint8Array, rec?: Recorder): { ek: Uint
   return { ek, dk };
 }
 
-// Alg. 14
-function pkeEncrypt(ek: Uint8Array, m: Uint8Array, r: Uint8Array): Uint8Array {
+// Alg. 14; returns the intermediates so encaps can record them
+function pkeEncrypt(ek: Uint8Array, m: Uint8Array, r: Uint8Array) {
   const tHat = polys(byteDecode(12, ek.subarray(0, 384 * K)));
   const A = sampleMatrix(ek.subarray(384 * K));
   const y = idx.map((i) => samplePolyCbd(ETA1, prf(ETA1, r, i)));
@@ -232,33 +232,88 @@ function pkeEncrypt(ek: Uint8Array, m: Uint8Array, r: Uint8Array): Uint8Array {
   const v = polyAdd(polyAdd(invNtt(dot(tHat, yHat)), e2), mu);
   const c1 = byteEncode(DU, u.flat().map((x) => compress(DU, x)));
   const c2 = byteEncode(DV, v.map((x) => compress(DV, x)));
-  return concatBytes(c1, c2);
+  return { c: concatBytes(c1, c2), y, e1, e2, yHat, u, mu, v };
 }
 
-// Alg. 15
-function pkeDecrypt(dkPke: Uint8Array, c: Uint8Array): Uint8Array {
+// Alg. 15; returns the intermediates so decaps can record them
+function pkeDecrypt(dkPke: Uint8Array, c: Uint8Array) {
   const c1Len = 32 * DU * K;
   const u = polys(byteDecode(DU, c.subarray(0, c1Len)).map((y) => decompress(DU, y)));
   const v = byteDecode(DV, c.subarray(c1Len)).map((y) => decompress(DV, y));
   const sHat = polys(byteDecode(12, dkPke));
   const w = polySub(v, invNtt(dot(sHat, u.map(ntt))));
-  return byteEncode(1, w.map((x) => compress(1, x)));
+  return { m: byteEncode(1, w.map((x) => compress(1, x))), u, v, w };
 }
 
+// u row p = NTT⁻¹(Σ_l Â[l][p] ∘ ŷ[l]) + e1[p]: the transposed column of Â, all of ŷ (NTT⁻¹ mixes), e1 at the same index.
+const uSrc = (() => {
+  const yHat = { step: 'en.yHat', indices: range(0, 768) };
+  const cols = idx.map((p) => ({ step: 'kg.A', indices: idx.flatMap((l) => range((l * K + p) * 256, (l * K + p) * 256 + 256)) }));
+  return (i: number): Ref[] => [cols[i >> 8], yHat, { step: 'en.e1', indices: [i] }];
+})();
+
 // Alg. 17
-export function encaps(ek: Uint8Array, m: Uint8Array): { K: Uint8Array; c: Uint8Array } {
+export function encaps(ek: Uint8Array, m: Uint8Array, rec?: Recorder): { K: Uint8Array; c: Uint8Array } {
   const [key, r] = G(concatBytes(m, H(ek)));
-  return { K: key, c: pkeEncrypt(ek, m, r) };
+  const { c, y, e1, e2, yHat, u, mu, v } = pkeEncrypt(ek, m, r);
+  if (rec) {
+    const ofMH = () => [{ step: 'en.m', indices: range(0, 32) }, { step: 'kg.h', indices: range(0, 32) }];
+    const ofR = whole('en.r', 32);
+    const vShared = [{ step: 'kg.ek', indices: range(0, 1152) }, { step: 'en.yHat', indices: range(0, 768) }];
+    [
+      mkStep('en.m', 'm', '32 字节随机消息', 'Alg. 20 第 1 行', m, none),
+      mkStep('en.K', 'K', 'G(m‖H(ek)) 的前 32 字节', 'Alg. 17 第 1 行', key, ofMH),
+      mkStep('en.r', 'r', 'G(m‖H(ek)) 的后 32 字节', 'Alg. 17 第 1 行', r, ofMH),
+      mkStep('en.y', 'y', 'SamplePolyCBD₂(PRF₂(r, N))', 'Alg. 14 第 10 行', y, ofR, true),
+      mkStep('en.e1', 'e1', 'SamplePolyCBD₂(PRF₂(r, N))', 'Alg. 14 第 14 行', e1, ofR, true),
+      mkStep('en.e2', 'e2', 'SamplePolyCBD₂(PRF₂(r, N))', 'Alg. 14 第 17 行', [e2], ofR, true),
+      mkStep('en.yHat', 'ŷ', 'NTT(y)', 'Alg. 14 第 18 行', yHat, perPoly('en.y')),
+      mkStep('en.u', 'u', 'NTT⁻¹(Âᵀ∘ŷ) + e1', 'Alg. 14 第 19 行', u, uSrc),
+      mkStep('en.mu', 'μ', 'Decompress₁(ByteDecode₁(m))', 'Alg. 14 第 20 行', [mu], (i) =>
+        [{ step: 'en.m', indices: decodeSrc(1, i) }]),
+      mkStep('en.v', 'v', 'NTT⁻¹(t̂ᵀ∘ŷ) + e2 + μ', 'Alg. 14 第 21 行', [v], (i) =>
+        [...vShared, { step: 'en.e2', indices: [i] }, { step: 'en.mu', indices: [i] }]),
+      mkStep('en.c', 'c', 'ByteEncode₁₀(Compress₁₀(u)) ‖ ByteEncode₄(Compress₄(v))', 'Alg. 14 第 22–24 行', c, (i) =>
+        i < 960 ? [{ step: 'en.u', indices: encodeSrc(10, i) }] : [{ step: 'en.v', indices: encodeSrc(4, i - 960) }]),
+    ].forEach(rec);
+  }
+  return { K: key, c };
 }
 
 // Alg. 18; c′ ≠ c → implicit rejection K̄ = J(z‖c)
-export function decaps(dk: Uint8Array, c: Uint8Array): Uint8Array {
+export function decaps(dk: Uint8Array, c: Uint8Array, rec?: Recorder): Uint8Array {
   const dkPke = dk.subarray(0, 1152), ek = dk.subarray(1152, 2336);
   const h = dk.subarray(2336, 2368), z = dk.subarray(2368, 2400);
-  const mPrime = pkeDecrypt(dkPke, c);
+  const { m: mPrime, u, v, w } = pkeDecrypt(dkPke, c);
   const [kPrime, rPrime] = G(concatBytes(mPrime, h));
   const kBar = J(concatBytes(z, c));
-  const cPrime = pkeEncrypt(ek, mPrime, rPrime);
+  const cPrime = pkeEncrypt(ek, mPrime, rPrime).c; // re-encryption is not recorded
   const same = c.length === cPrime.length && c.every((b, i) => b === cPrime[i]);
-  return same ? kPrime : kBar;
+  const key = same ? kPrime : kBar;
+  if (rec) {
+    const dkPart = (a: number, b: number) => ({ step: 'kg.dk', indices: range(a, b) });
+    const wShared = [{ step: 'de.u', indices: range(0, 768) }, dkPart(0, 1152)];
+    const ofMh = () => [{ step: 'de.m', indices: range(0, 32) }, dkPart(2336, 2368)];
+    const kBarSrc = [dkPart(2368, 2400), { step: 'de.c', indices: range(0, c.length) }];
+    const cPrimeSrc = [{ step: 'de.m', indices: range(0, 32) }, { step: 'de.rPrime', indices: range(0, 32) }, dkPart(1152, 2336)];
+    const chosen = same ? 'de.Kprime' : 'de.Kbar';
+    [
+      { ...mkStep('de.c', 'c', '收到的密文（可篡改）', 'Alg. 18 输入', c, (i) => [{ step: 'en.c', indices: [i] }]),
+        title: 'c：收到的密文（可篡改）' },
+      mkStep('de.u', 'u′', 'Decompress₁₀(ByteDecode₁₀(c1))', 'Alg. 15 第 3 行', u, (i) =>
+        [{ step: 'de.c', indices: decodeSrc(10, i) }]),
+      mkStep('de.v', 'v′', 'Decompress₄(ByteDecode₄(c2))', 'Alg. 15 第 4 行', [v], (i) =>
+        [{ step: 'de.c', indices: decodeSrc(4, i).map((b) => 960 + b) }]),
+      mkStep('de.w', 'w', 'v′ − NTT⁻¹(ŝᵀ∘NTT(u′))', 'Alg. 15 第 6 行', [w], (i) =>
+        [{ step: 'de.v', indices: [i] }, ...wShared]),
+      mkStep('de.m', 'm′', 'ByteEncode₁(Compress₁(w))', 'Alg. 15 第 7 行', mPrime, (i) =>
+        [{ step: 'de.w', indices: encodeSrc(1, i) }]),
+      mkStep('de.Kprime', 'K′', 'G(m′‖h) 的前 32 字节', 'Alg. 18 第 6 行', kPrime, ofMh),
+      mkStep('de.rPrime', 'r′', 'G(m′‖h) 的后 32 字节', 'Alg. 18 第 6 行', rPrime, ofMh),
+      mkStep('de.Kbar', 'K̄', 'J(z‖c)', 'Alg. 18 第 7 行', kBar, () => kBarSrc),
+      mkStep('de.cPrime', 'c′', 'K-PKE.Encrypt(ek, m′, r′)', 'Alg. 18 第 8 行', cPrime, () => cPrimeSrc),
+      mkStep('de.K', 'K', 'c′ = c ? K′ : K̄', 'Alg. 18 第 9–12 行', key, (i) => [{ step: chosen, indices: [i] }]),
+    ].forEach(rec);
+  }
+  return key;
 }

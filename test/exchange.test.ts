@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { bytesToHex } from '@noble/hashes/utils.js';
+import { bytesToHex, concatBytes } from '@noble/hashes/utils.js';
 import keygenVec from './vectors/acvp-mlkem768-keygen.json';
 import encapDecapVec from './vectors/acvp-mlkem768-encapdecap.json';
-import { DEFAULT, defaultInput, runExchange } from '../src/exchange';
+import { DEFAULT, crossCheck, defaultInput, runExchange } from '../src/exchange';
 
 const kgCase = keygenVec.tests.find((t) => t.tcId === DEFAULT.keygenTcId)!;
 const enCase = encapDecapVec.encapsulation.find((t) => t.tcId === DEFAULT.mTcId)!;
@@ -30,5 +31,45 @@ describe('exchange', () => {
     expect(byId('kg.dk').values).toEqual([...r.dk]);
     for (const id of ['kg.s', 'kg.e']) expect(byId(id).values.every((v) => [0, 1, 2, 3327, 3328].includes(v))).toBe(true);
     expect(byId('kg.tHat').fips).toBe('Alg. 13 第 18 行');
+  });
+
+  it('encaps/decaps steps', () => {
+    const r = runExchange(defaultInput());
+    const ids = (section: string) => r.steps.filter((s) => s.section === section).map((s) => s.id);
+    expect(ids('encaps')).toEqual(['en.m', 'en.K', 'en.r', 'en.y', 'en.e1', 'en.e2', 'en.yHat', 'en.u', 'en.mu', 'en.v', 'en.c']);
+    expect(ids('decaps')).toEqual([
+      'de.c', 'de.u', 'de.v', 'de.w', 'de.m', 'de.Kprime', 'de.rPrime', 'de.Kbar', 'de.cPrime', 'de.K',
+    ]);
+    const values = (id: string) => r.steps.find((s) => s.id === id)!.values;
+    expect(values('en.c')).toEqual([...r.c]);
+    expect(values('en.K')).toEqual([...r.kEnc]);
+    expect(values('de.c')).toEqual([...r.cDec]);
+    expect(values('de.K')).toEqual([...r.kDec]);
+  });
+
+  it('default exchange agrees with itself and noble', () => {
+    const r = runExchange(defaultInput());
+    expect(bytesToHex(r.kDec)).toBe(bytesToHex(r.kEnc));
+    expect(r.rejected).toBe(false);
+    expect(r.mismatches).toEqual([]);
+  });
+
+  it('tamper triggers implicit rejection', () => {
+    const input = { ...defaultInput(), tamper: true };
+    const r = runExchange(input);
+    expect(r.rejected).toBe(true);
+    expect(r.cDec[0]).toBe(r.c[0] ^ 1);
+    expect(bytesToHex(r.kDec)).not.toBe(bytesToHex(r.kEnc));
+    expect([...r.kDec]).toEqual(r.steps.find((s) => s.id === 'de.Kbar')!.values);
+    const j = createHash('shake256', { outputLength: 32 }).update(concatBytes(input.z, r.cDec)).digest('hex');
+    expect(bytesToHex(r.kDec)).toBe(j);
+    expect(r.mismatches).toEqual([]);
+  });
+
+  it('crossCheck detects a corrupted byte', () => {
+    const r = runExchange(defaultInput());
+    const flip = (x: Uint8Array, i: number) => x.map((b, j) => (j === i ? b ^ 1 : b));
+    expect(crossCheck({ ...r, ek: flip(r.ek, 100) })).toEqual(['ek']);
+    expect(crossCheck({ ...r, kDec: flip(r.kDec, 31) })).toEqual(['K(Decaps)']);
   });
 });
