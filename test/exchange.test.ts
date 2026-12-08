@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { bytesToHex, concatBytes } from '@noble/hashes/utils.js';
 import keygenVec from './vectors/acvp-mlkem768-keygen.json';
 import encapDecapVec from './vectors/acvp-mlkem768-encapdecap.json';
-import { DEFAULT, crossCheck, defaultInput, runExchange } from '../src/exchange';
+import { DEFAULT, crossCheck, defaultInput, parseSeed, runExchange } from '../src/exchange';
 
 const kgCase = keygenVec.tests.find((t) => t.tcId === DEFAULT.keygenTcId)!;
 const enCase = encapDecapVec.encapsulation.find((t) => t.tcId === DEFAULT.mTcId)!;
@@ -71,5 +71,33 @@ describe('exchange', () => {
     const flip = (x: Uint8Array, i: number) => x.map((b, j) => (j === i ? b ^ 1 : b));
     expect(crossCheck({ ...r, ek: flip(r.ek, 100) })).toEqual(['ek']);
     expect(crossCheck({ ...r, kDec: flip(r.kDec, 31) })).toEqual(['K(Decaps)']);
+  });
+});
+
+describe('parseSeed', () => {
+  const LEN = 'd 必须是 64 个十六进制字符（32 字节）';
+  const HEX = '只能包含 0-9、a-f';
+
+  it('accepts trimmed uppercase hex', () => {
+    const upper = parseSeed('d', `  ${DEFAULT.d.toUpperCase()}\n`);
+    const lower = parseSeed('d', DEFAULT.d);
+    expect(upper.ok && bytesToHex(upper.bytes)).toBe(DEFAULT.d);
+    expect(lower.ok && bytesToHex(lower.bytes)).toBe(DEFAULT.d);
+  });
+
+  it('rejects empty input', () => {
+    expect(parseSeed('d', '')).toEqual({ ok: false, error: 'd 不能为空' });
+    expect(parseSeed('d', '   ')).toEqual({ ok: false, error: 'd 不能为空' });
+  });
+
+  it('rejects wrong length', () => {
+    expect(parseSeed('d', DEFAULT.d.slice(1))).toEqual({ ok: false, error: LEN });
+    expect(parseSeed('d', DEFAULT.d + 'ab')).toEqual({ ok: false, error: LEN });
+  });
+
+  it('rejects non-hex characters, 0x prefix and inner spaces', () => {
+    expect(parseSeed('m', 'g' + DEFAULT.m.slice(1))).toEqual({ ok: false, error: `m ${HEX}` });
+    expect(parseSeed('d', '0x' + DEFAULT.d.slice(2))).toEqual({ ok: false, error: `d ${HEX}` });
+    expect(parseSeed('z', `${DEFAULT.z.slice(0, 32)} ${DEFAULT.z.slice(32)}`)).toEqual({ ok: false, error: `z ${HEX}` });
   });
 });

@@ -23,6 +23,15 @@ export const defaultInput = (): ExchangeInput => ({
   d: hexToBytes(DEFAULT.d), z: hexToBytes(DEFAULT.z), m: hexToBytes(DEFAULT.m), tamper: false,
 });
 
+// Only surrounding whitespace is trimmed, so "0x…" or inner spaces are reported as non-hex.
+export function parseSeed(name: string, text: string): { ok: true; bytes: Uint8Array } | { ok: false; error: string } {
+  const hex = text.trim();
+  if (!hex) return { ok: false, error: `${name} 不能为空` };
+  if (!/^[0-9a-f]*$/i.test(hex)) return { ok: false, error: `${name} 只能包含 0-9、a-f` };
+  if (hex.length !== 64) return { ok: false, error: `${name} 必须是 64 个十六进制字符（32 字节）` };
+  return { ok: true, bytes: hexToBytes(hex.toLowerCase()) };
+}
+
 // tamper flips bit 0 of c[0] before Decaps.
 export function runExchange(input: ExchangeInput): ExchangeResult {
   const steps: Step[] = [];

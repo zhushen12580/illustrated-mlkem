@@ -5,6 +5,12 @@ const cell = (page: Page, step: string, i: number) => page.locator(`[data-step="
 const hexOf = async (page: Page, step: string) => (await page.locator(`[data-step="${step}"]`).allTextContents()).join('');
 const EMPTY_PANEL = '点击任意字节或系数，查看它从哪里来';
 const BADGE_OK = '与 @noble/post-quantum 一致 ✓';
+// Same as DEFAULT in src/exchange.ts (ACVP keyGen tcId 26 d/z, encapsulation tcId 26 m).
+const DEFAULT = {
+  d: '662f991d44c84d2580dd89393968ec2ddd33b905195c3596ec5293cd714f78cb',
+  z: 'c843f5583d31b7593c28859da3a127764d124352b6a7cc5b87d74ffc22894e05',
+  m: 'e6fdbf2bfa64beeac0fc8b546bdf79004a222e0aa372258f1f403246603258de',
+};
 const keygenVector = (tcId: number) =>
   (JSON.parse(readFileSync('test/vectors/acvp-mlkem768-keygen.json', 'utf8')).tests as { tcId: number; ek: string }[])
     .find((t) => t.tcId === tcId)!;
@@ -105,5 +111,87 @@ test.describe('story2 trace ek byte', () => {
 
     await cell(page, 'kg.d', 0).click();
     await expect(panel).toContainText('没有上游');
+  });
+});
+
+test.describe('story4 recompute', () => {
+  test('random seed recomputes every byte behind a busy state', async ({ page }) => {
+    await page.goto('./');
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+    const before = { ek: await hexOf(page, 'kg.ek'), c: await hexOf(page, 'en.c'), K: await hexOf(page, 'en.K') };
+    await page.evaluate(() => {
+      const w = window as unknown as { __busySeen?: boolean };
+      new MutationObserver(() => {
+        const busy = ['btn-run', 'btn-random', 'btn-reset'].every((id) => (document.getElementById(id) as HTMLButtonElement).disabled);
+        if (busy && document.getElementById('status')!.textContent!.includes('计算中…')) w.__busySeen = true;
+      }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    });
+
+    await page.locator('#btn-random').click();
+    await expect(page.locator('#in-d')).not.toHaveValue(DEFAULT.d, { timeout: 5000 });
+    await expect(page.locator('#status')).toHaveText('', { timeout: 5000 });
+    expect(await page.evaluate(() => (window as unknown as { __busySeen?: boolean }).__busySeen)).toBe(true);
+
+    await expect(page.locator('#in-z')).not.toHaveValue(DEFAULT.z);
+    await expect(page.locator('#in-m')).not.toHaveValue(DEFAULT.m);
+    expect(await hexOf(page, 'kg.d')).toBe(await page.locator('#in-d').inputValue());
+    expect(await hexOf(page, 'kg.ek')).not.toBe(before.ek);
+    expect(await hexOf(page, 'en.c')).not.toBe(before.c);
+    expect(await hexOf(page, 'en.K')).not.toBe(before.K);
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+    expect(await hexOf(page, 'en.K')).toBe(await hexOf(page, 'de.K'));
+    await expect(page.locator('#kg-source')).toContainText('随机种子（浏览器 crypto.getRandomValues）');
+    for (const id of ['btn-run', 'btn-random', 'btn-reset']) await expect(page.locator(`#${id}`)).toBeEnabled();
+  });
+
+  test('invalid seeds keep the old result; reset restores the NIST vector', async ({ page }) => {
+    await page.goto('./');
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+    const ek = await hexOf(page, 'kg.ek');
+    const K = await hexOf(page, 'de.K');
+
+    await page.locator('#in-d').fill(DEFAULT.d.slice(1));
+    await page.locator('#btn-run').click();
+    await expect(page.locator('#err-d')).toHaveText('d 必须是 64 个十六进制字符（32 字节）');
+    await expect(page.locator('#in-d')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('#btn-run')).toBeEnabled();
+    expect(await hexOf(page, 'kg.ek')).toBe(ek);
+    expect(await hexOf(page, 'de.K')).toBe(K);
+
+    await page.locator('#in-z').fill('');
+    await page.locator('#btn-run').click();
+    await expect(page.locator('#err-z')).toHaveText('z 不能为空');
+
+    await page.locator('#in-m').fill('g'.repeat(64));
+    await page.locator('#btn-run').click();
+    await expect(page.locator('#err-m')).toContainText('只能包含 0-9、a-f');
+    expect(await hexOf(page, 'kg.ek')).toBe(ek);
+
+    await page.locator('#btn-reset').click();
+    await expect(page.locator('#err-d, #err-z, #err-m')).toHaveText(['', '', '']);
+    await expect(page.locator('[aria-invalid="true"]')).toHaveCount(0);
+    await expect(page.locator('#in-d')).toHaveValue(DEFAULT.d);
+    await expect(page.locator('#in-z')).toHaveValue(DEFAULT.z);
+    await expect(page.locator('#in-m')).toHaveValue(DEFAULT.m);
+    expect(await hexOf(page, 'kg.ek')).toBe(keygenVector(26).ek.toLowerCase());
+    expect(await hexOf(page, 'de.K')).toBe(K);
+    await expect(page.locator('#kg-source')).toHaveText('来源：NIST ACVP ML-KEM-keyGen-FIPS203 tcId=26');
+  });
+
+  test('recompute clears the old selection and tracing still works', async ({ page }) => {
+    await page.goto('./');
+    await cell(page, 'kg.ek', 1).click();
+    await expect(page.locator('[data-step="kg.tHat"].src-direct')).toHaveCount(2);
+
+    await page.locator('#btn-random').click();
+    await expect(page.locator('#in-d')).not.toHaveValue(DEFAULT.d, { timeout: 5000 });
+    await expect(page.locator('#status')).toHaveText('', { timeout: 5000 });
+    await expect(page.locator('.selected, .src-direct, .src-indirect')).toHaveCount(0);
+    await expect(page.locator('#panel')).toHaveText(EMPTY_PANEL);
+
+    await cell(page, 'kg.ek', 1).click();
+    await expect(cell(page, 'kg.tHat', 0)).toHaveClass(/\bsrc-direct\b/);
+    await expect(cell(page, 'kg.tHat', 1)).toHaveClass(/\bsrc-direct\b/);
+    await expect(page.locator('[data-step="kg.tHat"].src-direct')).toHaveCount(2);
   });
 });

@@ -12,6 +12,29 @@
     <header class="intro">
       <p>下面是一次用 NIST 官方测试向量跑完的 ML-KEM-768（FIPS 203）密钥交换：KeyGen → Encaps → Decaps，全部在你的浏览器里实时计算。每个字节、每个多项式系数都可以点击，查看它从哪里来：直接来源是实底加框，间接来源是浅底。哈希类步骤（G、H、J、PRF、SampleNTT、CBD）的来源是整个输入，NTT/NTT⁻¹ 的来源是整条多项式。</p>
       <p id="badge" class="badge"></p>
+      <div class="seeds">
+        <div class="field">
+          <label for="in-d">d：KeyGen 种子（64 个十六进制字符）</label>
+          <input id="in-d" spellcheck="false" autocomplete="off" aria-describedby="err-d" />
+          <p id="err-d" class="err"></p>
+        </div>
+        <div class="field">
+          <label for="in-z">z：隐式拒绝用的种子（64 个十六进制字符）</label>
+          <input id="in-z" spellcheck="false" autocomplete="off" aria-describedby="err-z" />
+          <p id="err-z" class="err"></p>
+        </div>
+        <div class="field">
+          <label for="in-m">m：Encaps 消息（64 个十六进制字符）</label>
+          <input id="in-m" spellcheck="false" autocomplete="off" aria-describedby="err-m" />
+          <p id="err-m" class="err"></p>
+        </div>
+        <p class="actions">
+          <button type="button" id="btn-run">重算</button>
+          <button type="button" id="btn-random">换个随机种子</button>
+          <button type="button" id="btn-reset">恢复 NIST 向量</button>
+          <span id="status" role="status"></span>
+        </p>
+      </div>
     </header>
     <div class="layout">
       <main id="app">

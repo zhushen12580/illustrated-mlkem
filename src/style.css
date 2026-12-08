@@ -93,6 +93,37 @@ body {
   color: #b71c1c;
   background: #ffebee;
 }
+.seeds {
+  margin-top: 0.75rem;
+}
+.field label {
+  display: block;
+  font-size: 0.875rem;
+}
+.field input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.25rem 0.5rem;
+  font: 0.875rem ui-monospace, Consolas, monospace;
+}
+.field input[aria-invalid="true"] {
+  border: 2px solid #c62828;
+}
+.err {
+  min-height: 1.2em;
+  margin: 0.125rem 0 0.25rem;
+  color: #b71c1c;
+  font-size: 0.875rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+#status {
+  color: #555;
+}
 .note {
   color: #444;
 }
