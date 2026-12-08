@@ -77,3 +77,37 @@ body {
   box-shadow: inset 0 0 0 2px #111;
   font-weight: bold;
 }
+
+.badge {
+  display: inline-block;
+  margin: 0;
+  padding: 0.125rem 0.75rem;
+  border: 1px solid #2e7d32;
+  border-radius: 999px;
+  color: #1b5e20;
+  background: #e8f5e9;
+  font-weight: bold;
+}
+.badge.mismatch {
+  border-color: #c62828;
+  color: #b71c1c;
+  background: #ffebee;
+}
+.note {
+  color: #444;
+}
+.verdict {
+  font-weight: bold;
+}
+footer {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid #ddd;
+  font-size: 0.875rem;
+}
+footer h2 {
+  font-size: 1rem;
+}
+.disclaimer {
+  font-weight: bold;
+}

@@ -43,6 +43,11 @@ export function render(r: ExchangeResult): void {
   }
   cells = new Map(steps.map((s) => [s.id, [...document.querySelector(`[data-block="${s.id}"]`)!.children] as HTMLElement[]]));
   clearSelection();
+
+  const badge = document.getElementById('badge')!;
+  badge.textContent = r.mismatches.length ? `不一致：${r.mismatches.join('、')}` : '与 @noble/post-quantum 一致 ✓';
+  badge.classList.toggle('mismatch', r.mismatches.length > 0);
+  document.getElementById('de-verdict')!.textContent = r.rejected ? 'c′ ≠ c → 隐式拒绝，K = K̄ = J(z‖c)' : 'c′ = c → 采用 K′';
 }
 
 export function clearSelection(): void {

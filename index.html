@@ -9,15 +9,42 @@
   <body>
     <h1>图解 ML-KEM：一次真实后量子密钥交换里的每个字节</h1>
     <noscript><p>本页需要 JavaScript 在浏览器里实时计算 ML-KEM</p></noscript>
+    <header class="intro">
+      <p>下面是一次用 NIST 官方测试向量跑完的 ML-KEM-768（FIPS 203）密钥交换：KeyGen → Encaps → Decaps，全部在你的浏览器里实时计算。每个字节、每个多项式系数都可以点击，查看它从哪里来：直接来源是实底加框，间接来源是浅底。哈希类步骤（G、H、J、PRF、SampleNTT、CBD）的来源是整个输入，NTT/NTT⁻¹ 的来源是整条多项式。</p>
+      <p id="badge" class="badge"></p>
+    </header>
     <div class="layout">
       <main id="app">
-        <section id="keygen"><h2>KeyGen</h2><div class="cards" data-cards="keygen"></div></section>
-        <section id="encaps"><h2>Encaps</h2><div class="cards" data-cards="encaps"></div></section>
-        <section id="decaps"><h2>Decaps</h2><div class="cards" data-cards="decaps"></div></section>
+        <section id="keygen">
+          <h2>KeyGen</h2>
+          <p id="kg-source" class="note"></p>
+          <div class="cards" data-cards="keygen"></div>
+        </section>
+        <section id="encaps">
+          <h2>Encaps</h2>
+          <p class="note">默认的 m 取自 NIST ACVP ML-KEM-encapDecap-FIPS203 encapsulation tcId=26。这一对 Encaps/Decaps 接在上面的 ek 之后，没有官方答案，由 @noble/post-quantum 实时校验。</p>
+          <p class="note">Encaps 用 ek 末尾的 ρ 重新生成 Â，结果与 KeyGen 相同，这里不再重复：<a href="#card-kg.A">跳到 KeyGen 的 Â</a></p>
+          <div class="cards" data-cards="encaps"></div>
+        </section>
+        <section id="decaps">
+          <h2>Decaps</h2>
+          <div class="cards" data-cards="decaps"></div>
+          <p id="de-verdict" class="verdict"></p>
+        </section>
         <section id="tls"><h2>TLS 中的 X25519MLKEM768</h2><div class="cards" data-cards="tls"></div></section>
       </main>
       <aside id="panel" aria-live="polite"><p>点击任意字节或系数，查看它从哪里来</p></aside>
     </div>
+    <footer>
+      <h2>参考文献</h2>
+      <ul>
+        <li><a href="https://csrc.nist.gov/pubs/fips/203/final">FIPS 203: Module-Lattice-Based Key-Encapsulation Mechanism Standard</a></li>
+        <li><a href="https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files">NIST ACVP-Server 测试向量（ML-KEM-keyGen-FIPS203、ML-KEM-encapDecap-FIPS203）</a></li>
+        <li><a href="https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/">draft-ietf-tls-ecdhe-mlkem: Post-quantum hybrid ECDHE-MLKEM Key Agreement for TLSv1.3</a></li>
+        <li><a href="https://www.rfc-editor.org/rfc/rfc7748">RFC 7748: Elliptic Curves for Security（X25519）</a></li>
+      </ul>
+      <p class="disclaimer">教学实现，非常数时间，勿用于生产</p>
+    </footer>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
