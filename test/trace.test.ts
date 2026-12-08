@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Step, cellName, concat, decodeSrc, encodeSrc, range, refText, upstream } from '../src/trace';
+import { defaultInput, runExchange } from '../src/exchange';
 
 const T_HAT = 't̂', A_HAT = 'Â', S_HAT = 'ŝ', RHO = 'ρ';
 
@@ -82,5 +83,29 @@ describe('names', () => {
     expect(refText(tHat, [0, 1])).toBe(`${T_HAT}[0] 系数 0、1`);
     expect(refText(sHat, range(256, 512))).toBe(`${S_HAT}[1] 系数 0–255`);
     expect(refText(tHat, [0, 1, 256, 257])).toBe(`${T_HAT}[0] 系数 0、1；${T_HAT}[1] 系数 0、1`);
+  });
+});
+
+describe('keygen mapping', () => {
+  const { steps } = runExchange(defaultInput());
+
+  it('ek and dk bytes map to exact sources', () => {
+    expect(upstream(steps, 'kg.ek', 1).direct).toEqual([{ step: 'kg.tHat', indices: [0, 1] }]);
+    expect(upstream(steps, 'kg.ek', 1152).direct).toEqual([{ step: 'kg.rho', indices: [0] }]);
+    expect(upstream(steps, 'kg.dk', 2399).direct).toEqual([{ step: 'kg.z', indices: [31] }]);
+  });
+
+  it('tHat coefficient maps to the matching NTT pair', () => {
+    const src = steps.find((s) => s.id === 'kg.tHat')!.sources(257);
+    const of = (id: string) => src.filter((r) => r.step === id).flatMap((r) => r.indices).sort((a, b) => a - b);
+    expect(of('kg.A')).toEqual([768, 769, 1024, 1025, 1280, 1281]);
+    expect(of('kg.sHat')).toEqual([0, 1, 256, 257, 512, 513]);
+    expect(of('kg.eHat')).toEqual([257]);
+  });
+
+  it('ek[1] reaches d but not z', () => {
+    const ids = upstream(steps, 'kg.ek', 1).indirect.map((r) => r.step);
+    expect(ids).toEqual(expect.arrayContaining(['kg.A', 'kg.sHat', 'kg.eHat', 'kg.s', 'kg.e', 'kg.rho', 'kg.sigma', 'kg.d']));
+    expect(ids).not.toContain('kg.z');
   });
 });

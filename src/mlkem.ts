@@ -1,6 +1,7 @@
 // ML-KEM-768 per FIPS 203. Teaching implementation: not constant-time, do not use in production.
 import { sha3_256, sha3_512, shake128, shake256 } from '@noble/hashes/sha3.js';
 import { concatBytes } from '@noble/hashes/utils.js';
+import { type Ref, type Section, type Step, concat, encodeSrc, range } from './trace';
 
 export const Q = 3329, K = 3;
 const ETA1 = 2, ETA2 = 2, DU = 10, DV = 4;
@@ -144,8 +145,45 @@ export function decompress(d: number, y: number): number {
   return Math.floor((y * 2 * Q + 2 ** d) / 2 ** (d + 1));
 }
 
+export type Recorder = (s: Step) => void;
+
+const SECTION: Record<string, Section> = { kg: 'keygen', en: 'encaps', de: 'decaps' };
+const none = (): Ref[] => [];
+const whole = (step: string, n: number) => {
+  const r = [{ step, indices: range(0, n) }];
+  return () => r;
+};
+const perPoly = (step: string) => {
+  const r = idx.map((p) => [{ step, indices: range(256 * p, 256 * p + 256) }]);
+  return (i: number) => r[i >> 8];
+};
+// Inputs (sources === none) are titled 「label：op」, derived values 「label = op」.
+function mkStep(
+  id: string, label: string, op: string, fips: string, values: Uint8Array | Poly[], sources: Step['sources'], centered?: boolean,
+): Step {
+  const bytes = values instanceof Uint8Array;
+  return {
+    id, section: SECTION[id.slice(0, 2)], label, op, fips, sources, centered,
+    title: sources === none ? `${label}：${op}` : `${label} = ${op}`,
+    kind: bytes ? 'bytes' : 'poly',
+    values: bytes ? [...values] : values.flat(),
+    polys: bytes ? undefined : values.length,
+  };
+}
+
+// t̂ coefficient pair (c0, c0+1) of row p = Σ_l Â[p][l] ∘ ŝ[l] on the same pair, plus ê at the same index.
+const tHatSrc = (i: number): Ref[] => {
+  const p = i >> 8, c0 = i & 254;
+  const pair = (base: number) => [base + c0, base + c0 + 1];
+  return [
+    { step: 'kg.A', indices: idx.flatMap((l) => pair((p * K + l) * 256)) },
+    { step: 'kg.sHat', indices: idx.flatMap((l) => pair(l * 256)) },
+    { step: 'kg.eHat', indices: [i] },
+  ];
+};
+
 // Alg. 16 → Alg. 13
-export function keygen(d: Uint8Array, z: Uint8Array): { ek: Uint8Array; dk: Uint8Array } {
+export function keygen(d: Uint8Array, z: Uint8Array, rec?: Recorder): { ek: Uint8Array; dk: Uint8Array } {
   const [rho, sigma] = G(concatBytes(d, Uint8Array.of(K)));
   const A = sampleMatrix(rho);
   const s = idx.map((i) => samplePolyCbd(ETA1, prf(ETA1, sigma, i)));
@@ -153,7 +191,31 @@ export function keygen(d: Uint8Array, z: Uint8Array): { ek: Uint8Array; dk: Uint
   const sHat = s.map(ntt), eHat = e.map(ntt);
   const tHat = idx.map((i) => idx.reduce((acc, j) => polyAdd(acc, multiplyNtts(A[i * K + j], sHat[j])), eHat[i]));
   const ek = concatBytes(byteEncode(12, tHat.flat()), rho);
-  const dk = concatBytes(byteEncode(12, sHat.flat()), ek, H(ek), z);
+  const dkPke = byteEncode(12, sHat.flat()), h = H(ek);
+  const dk = concatBytes(dkPke, ek, h, z);
+  if (rec) {
+    const ofD = whole('kg.d', 32), ofSigma = whole('kg.sigma', 32);
+    [
+      mkStep('kg.d', 'd', '32 字节随机种子', 'Alg. 19 第 1 行', d, none),
+      mkStep('kg.z', 'z', '32 字节随机种子（隐式拒绝用）', 'Alg. 19 第 2 行', z, none),
+      mkStep('kg.rho', 'ρ', 'G(d‖k) 的前 32 字节', 'Alg. 13 第 1 行', rho, ofD),
+      mkStep('kg.sigma', 'σ', 'G(d‖k) 的后 32 字节', 'Alg. 13 第 1 行', sigma, ofD),
+      mkStep('kg.A', 'Â', 'SampleNTT(ρ‖j‖i)', 'Alg. 13 第 5 行', A, whole('kg.rho', 32)),
+      mkStep('kg.s', 's', 'SamplePolyCBD₂(PRF₂(σ, N))', 'Alg. 13 第 9 行', s, ofSigma, true),
+      mkStep('kg.e', 'e', 'SamplePolyCBD₂(PRF₂(σ, N))', 'Alg. 13 第 13 行', e, ofSigma, true),
+      mkStep('kg.sHat', 'ŝ', 'NTT(s)', 'Alg. 13 第 16 行', sHat, perPoly('kg.s')),
+      mkStep('kg.eHat', 'ê', 'NTT(e)', 'Alg. 13 第 17 行', eHat, perPoly('kg.e')),
+      mkStep('kg.tHat', 't̂', 'Â∘ŝ + ê', 'Alg. 13 第 18 行', tHat, tHatSrc),
+      mkStep('kg.ek', 'ek', 'ByteEncode₁₂(t̂) ‖ ρ', 'Alg. 13 第 19 行', ek, (i) =>
+        i < 1152 ? [{ step: 'kg.tHat', indices: encodeSrc(12, i) }] : [{ step: 'kg.rho', indices: [i - 1152] }]),
+      mkStep('kg.dkPke', 'dk_PKE', 'ByteEncode₁₂(ŝ)', 'Alg. 13 第 20 行', dkPke, (i) =>
+        [{ step: 'kg.sHat', indices: encodeSrc(12, i) }]),
+      mkStep('kg.h', 'H(ek)', 'SHA3-256(ek)', 'Alg. 16 第 3 行', h, whole('kg.ek', 1184)),
+      mkStep('kg.dk', 'dk', 'dk_PKE ‖ ek ‖ H(ek) ‖ z', 'Alg. 16 第 3 行', dk, concat([
+        { step: 'kg.dkPke', len: 1152 }, { step: 'kg.ek', len: 1184 }, { step: 'kg.h', len: 32 }, { step: 'kg.z', len: 32 },
+      ])),
+    ].forEach(rec);
+  }
   return { ek, dk };
 }
 
