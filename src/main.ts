@@ -9,8 +9,7 @@ const NAMES = ['d', 'z', 'm'] as const;
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const field = (k: keyof Seeds) => byId<HTMLInputElement>(`in-${k}`);
-// #tamper arrives with the tamper demo; querySelector keeps this working before and after.
-const tamperBox = () => document.querySelector<HTMLInputElement>('#tamper');
+const tamperBox = () => byId<HTMLInputElement>('tamper');
 const controls = () => document.querySelectorAll<HTMLButtonElement | HTMLInputElement>('#btn-run, #btn-random, #btn-reset, #tamper');
 const randomHex = () => bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
 const fill = (s: Seeds) => NAMES.forEach((k) => (field(k).value = s[k]));
@@ -34,7 +33,7 @@ function compute(): void {
   });
   const [d, z, m] = parsed;
   if (!d.ok || !z.ok || !m.ok) return;
-  const r = runExchange({ d: d.bytes, z: z.bytes, m: m.bytes, tamper: tamperBox()?.checked ?? false });
+  const r = runExchange({ d: d.bytes, z: z.bytes, m: m.bytes, tamper: tamperBox().checked });
   render(r);
   byId('kg-source').textContent = kgSource(r.input);
 }
@@ -48,8 +47,7 @@ async function recompute(origin: Origin): Promise<void> {
     if (origin === 'random') fill((lastRandom = { d: randomHex(), z: randomHex(), m: randomHex() }));
     if (origin === 'reset') {
       fill(DEFAULT);
-      const t = tamperBox();
-      if (t) t.checked = false;
+      tamperBox().checked = false;
     }
     compute();
     status.textContent = '';
@@ -64,4 +62,5 @@ initView();
 for (const [id, origin] of [['btn-run', 'run'], ['btn-random', 'random'], ['btn-reset', 'reset']] as const) {
   byId(id).addEventListener('click', () => void recompute(origin));
 }
+tamperBox().addEventListener('change', () => void recompute('run'));
 void recompute('reset');

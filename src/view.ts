@@ -61,6 +61,11 @@ export function render(r: ExchangeResult): void {
   }
   cells = new Map(steps.map((s) => [s.id, [...document.querySelector(`[data-block="${s.id}"]`)!.children] as HTMLElement[]]));
   clearSelection();
+  if (r.input.tamper) {
+    const c0 = cells.get('de.c')![0];
+    c0.classList.add('tampered');
+    c0.title = '已篡改：翻转了最低位';
+  }
 
   const badge = document.getElementById('badge')!;
   badge.textContent = r.mismatches.length ? `不一致：${r.mismatches.join('、')}` : '与 @noble/post-quantum 一致 ✓';

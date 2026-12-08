@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const cell = (page: Page, step: string, i: number) => page.locator(`[data-step="${step}"][data-index="${i}"]`);
@@ -232,5 +233,33 @@ test.describe('story5 another vector', () => {
     await page.locator('#card-kg\\.ek .copy').click();
     await expect(page.locator('#card-kg\\.ek .copy-msg')).toHaveText('复制失败，请手动选中');
     await expect(page.locator('#card-kg\\.ek .copy')).toHaveText('复制');
+  });
+});
+
+test.describe('story6 implicit rejection', () => {
+  test('tampered ciphertext yields K = J(z||c), untick restores K', async ({ page }) => {
+    await page.goto('./');
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+    const enK = await hexOf(page, 'en.K');
+
+    await page.getByLabel('篡改密文（翻转 c[0] 最低位）').check();
+    await expect(page.locator('#de-verdict')).toContainText('c′ ≠ c → 隐式拒绝，K = K̄ = J(z‖c)');
+    await expect(cell(page, 'de.c', 0)).toHaveClass(/\btampered\b/);
+    await expect(page.locator('.tampered')).toHaveCount(1);
+    const [dc0, ec0] = [await cell(page, 'de.c', 0).textContent(), await cell(page, 'en.c', 0).textContent()];
+    expect(parseInt(dc0!, 16) ^ parseInt(ec0!, 16)).toBe(1);
+    const [z, c, K] = [await hexOf(page, 'kg.z'), await hexOf(page, 'de.c'), await hexOf(page, 'de.K')];
+    expect(K).not.toBe(enK);
+    expect(K).toBe(await hexOf(page, 'de.Kbar'));
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+    expect(createHash('shake256', { outputLength: 32 }).update(Buffer.from(z + c, 'hex')).digest('hex')).toBe(K);
+    // For the manual Python cross-check in Task 14.
+    mkdirSync('test-results', { recursive: true });
+    writeFileSync('test-results/story6-zc.txt', `${z}\n${c}\n${K}\n`);
+
+    await page.locator('#tamper').uncheck();
+    await expect(page.locator('#de-verdict')).toContainText('c′ = c → 采用 K′');
+    await expect(page.locator('.tampered')).toHaveCount(0);
+    expect(await hexOf(page, 'de.K')).toBe(enK);
   });
 });
