@@ -1,4 +1,5 @@
 // Cards, click-to-trace highlighting and the provenance panel.
+import { bytesToHex } from '@noble/hashes/utils.js';
 import type { ExchangeResult } from './exchange';
 import { Q } from './mlkem';
 import { type Ref, type Step, cellName, refText, upstream } from './trace';
@@ -20,19 +21,36 @@ const sizeText = (s: Step) => (s.kind === 'bytes' ? `${s.values.length} 字节` 
 
 const cardHtml = (s: Step) =>
   `<article class="card" id="card-${s.id}"><h3>${s.title}</h3>` +
-  `<p class="meta"><span class="fips">${s.fips}</span> · <span class="size">${sizeText(s)}</span></p>` +
+  `<p class="meta"><span class="fips">${s.fips}</span> · <span class="size">${sizeText(s)}</span>` +
+  (s.kind === 'bytes' ? ` <button type="button" class="copy" data-copy="${s.id}">复制</button> <span class="copy-msg" role="status"></span>` : '') +
+  `</p>` +
   `<div class="grid" data-block="${s.id}" tabindex="0" aria-label="${s.label} 的格子">` +
   s.values.map((v, i) => `<span class="cell" data-step="${s.id}" data-index="${i}">${cellText(s, v)}</span>`).join('') +
   `</div></article>`;
 
 export function initView(): void {
   document.getElementById('app')!.addEventListener('click', (e) => {
+    const btn = (e.target as Element).closest<HTMLButtonElement>('.copy');
+    if (btn) return void copy(btn);
     const el = (e.target as Element).closest<HTMLElement>('.cell');
     if (el) select(el.dataset.step!, Number(el.dataset.index));
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') clearSelection();
   });
+}
+
+// navigator.clipboard is undefined outside secure contexts; that TypeError lands in the catch too.
+async function copy(btn: HTMLButtonElement): Promise<void> {
+  const msg = btn.parentElement!.querySelector('.copy-msg')!;
+  try {
+    await navigator.clipboard.writeText(bytesToHex(Uint8Array.from(byId.get(btn.dataset.copy!)!.values)));
+    msg.textContent = '';
+    btn.textContent = '已复制';
+    setTimeout(() => (btn.textContent = '复制'), 1500);
+  } catch {
+    msg.textContent = '复制失败，请手动选中';
+  }
 }
 
 export function render(r: ExchangeResult): void {

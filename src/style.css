@@ -45,6 +45,13 @@ body {
   color: #555;
   font-size: 0.875rem;
 }
+.copy {
+  margin-left: 0.25rem;
+  font-size: 0.75rem;
+}
+.copy-msg {
+  color: #b71c1c;
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(16, max-content);

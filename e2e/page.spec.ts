@@ -12,7 +12,7 @@ const DEFAULT = {
   m: 'e6fdbf2bfa64beeac0fc8b546bdf79004a222e0aa372258f1f403246603258de',
 };
 const keygenVector = (tcId: number) =>
-  (JSON.parse(readFileSync('test/vectors/acvp-mlkem768-keygen.json', 'utf8')).tests as { tcId: number; ek: string }[])
+  (JSON.parse(readFileSync('test/vectors/acvp-mlkem768-keygen.json', 'utf8')).tests as { tcId: number; d: string; z: string; ek: string; dk: string }[])
     .find((t) => t.tcId === tcId)!;
 
 test.describe('story1 default exchange', () => {
@@ -193,5 +193,44 @@ test.describe('story4 recompute', () => {
     await expect(cell(page, 'kg.tHat', 0)).toHaveClass(/\bsrc-direct\b/);
     await expect(cell(page, 'kg.tHat', 1)).toHaveClass(/\bsrc-direct\b/);
     await expect(page.locator('[data-step="kg.tHat"].src-direct')).toHaveCount(2);
+  });
+});
+
+test.describe('story5 another vector', () => {
+  test.describe('with clipboard', () => {
+    test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
+    test('pasted tcId 27 seeds reproduce ek/dk and copy as hex', async ({ page }) => {
+      const v = keygenVector(27);
+      await page.goto('./');
+      await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+      await page.locator('#in-d').fill('  ' + v.d.toUpperCase() + ' ');
+      await page.locator('#in-z').fill(v.z.toLowerCase());
+      await page.locator('#btn-run').click();
+      await expect(page.locator('#kg-source')).toContainText('手动输入');
+      expect(await hexOf(page, 'kg.ek')).toBe(v.ek.toLowerCase());
+      expect(await hexOf(page, 'kg.dk')).toBe(v.dk.toLowerCase());
+      await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+
+      for (const [id, len] of [['kg.ek', 2368], ['kg.dk', 4800]] as const) {
+        const btn = page.locator(`#card-${id.replace('.', '\\.')} .copy`);
+        await btn.click();
+        await expect(btn).toHaveText('已复制');
+        const text = await page.evaluate(() => navigator.clipboard.readText());
+        expect(text).toBe((id === 'kg.ek' ? v.ek : v.dk).toLowerCase());
+        expect(text).toHaveLength(len);
+        await expect(btn).toHaveText('复制', { timeout: 3000 });
+      }
+    });
+  });
+
+  test('clipboard failure shows an inline fallback', async ({ page }) => {
+    await page.addInitScript(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error('denied'));
+    });
+    await page.goto('./');
+    await page.locator('#card-kg\\.ek .copy').click();
+    await expect(page.locator('#card-kg\\.ek .copy-msg')).toHaveText('复制失败，请手动选中');
+    await expect(page.locator('#card-kg\\.ek .copy')).toHaveText('复制');
   });
 });
