@@ -263,3 +263,39 @@ test.describe('story6 implicit rejection', () => {
     expect(await hexOf(page, 'de.K')).toBe(enK);
   });
 });
+
+test.describe('story7 tls key share', () => {
+  test('key share is 11ec04c0 ‖ ek ‖ X25519 key and traces back to ek', async ({ page }) => {
+    await page.goto('./');
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+    const ks = await hexOf(page, 'tls.keyShare');
+    expect(ks).toHaveLength(2440);
+    expect(ks.slice(0, 8)).toBe('11ec04c0');
+    expect(ks.slice(8, 8 + 2368)).toBe(await hexOf(page, 'kg.ek'));
+    expect(ks.slice(-64)).toMatch(/^8520f009[0-9a-f]{52}4e6a$/);
+    await expect(page.locator('#card-tls\\.keyShare .size')).toHaveText('1220 字节');
+
+    await cell(page, 'tls.keyShare', 4).click();
+    await expect(cell(page, 'kg.ek', 0)).toHaveClass(/\bsrc-direct\b/);
+    await page.locator('#panel a.jump[href="#card-kg.ek"]').click();
+    await expect(page.locator('#card-kg\\.ek')).toBeInViewport();
+
+    await cell(page, 'tls.keyShare', 1219).click();
+    await expect(cell(page, 'tls.xPub', 31)).toHaveClass(/\bsrc-direct\b/);
+
+    await cell(page, 'tls.keyShare', 0).click();
+    await expect(page.locator('#panel')).toContainText('没有上游');
+
+    const notes = page.locator('#tls .note');
+    await expect(notes).toContainText(['1120 字节']);
+    await expect(notes).toContainText(['64 字节']);
+
+    await page.locator('#btn-random').click();
+    await expect(page.locator('#in-d')).not.toHaveValue(DEFAULT.d, { timeout: 5000 });
+    await expect(page.locator('#status')).toHaveText('', { timeout: 5000 });
+    const ks2 = await hexOf(page, 'tls.keyShare');
+    expect(ks2.slice(8, 8 + 2368)).not.toBe(ks.slice(8, 8 + 2368));
+    expect(ks2.slice(8, 8 + 2368)).toBe(await hexOf(page, 'kg.ek'));
+    expect(ks2.slice(0, 8) + ks2.slice(-64)).toBe(ks.slice(0, 8) + ks.slice(-64));
+  });
+});

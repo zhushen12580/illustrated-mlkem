@@ -2,7 +2,7 @@
 import { bytesToHex, concatBytes, hexToBytes } from '@noble/hashes/utils.js';
 import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
 import { decaps, encaps, keygen } from './mlkem';
-import type { Step } from './trace';
+import { type Step, concat, range } from './trace';
 
 // d, z: ACVP ML-KEM-keyGen-FIPS203 tcId 26; m: ACVP ML-KEM-encapDecap-FIPS203 encapsulation tcId 26.
 export const DEFAULT = {
@@ -12,6 +12,29 @@ export const DEFAULT = {
   z: 'c843f5583d31b7593c28859da3a127764d124352b6a7cc5b87d74ffc22894e05',
   m: 'e6fdbf2bfa64beeac0fc8b546bdf79004a222e0aa372258f1f403246603258de',
 };
+
+// RFC 7748 §6.1 Alice's X25519 key pair; the TLS section only shows byte layout, so no X25519 is computed.
+export const X25519_PRIV = '77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a';
+export const X25519_PUB = '8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a';
+
+// KeyShareEntry header: group 0x11EC (X25519MLKEM768), length 0x04C0 = 1216 = ek 1184 + X25519 32.
+const KEY_SHARE_HEAD = [0x11, 0xec, 0x04, 0xc0];
+
+export function tlsSteps(ek: Uint8Array): Step[] {
+  const pub = [...hexToBytes(X25519_PUB)];
+  const base = { section: 'tls', kind: 'bytes' } as const;
+  const allPriv = [{ step: 'tls.xPriv', indices: range(0, 32) }];
+  return [
+    { ...base, id: 'tls.xPriv', label: 'a', op: 'RFC 7748 §6.1 Alice 的私钥（常量）', title: 'a：RFC 7748 §6.1 Alice 的私钥（常量）',
+      fips: 'RFC 7748 §6.1', values: [...hexToBytes(X25519_PRIV)], sources: () => [] },
+    { ...base, id: 'tls.xPub', label: 'X25519 公钥', op: 'X25519(a, 9)', title: 'X25519 公钥 = X25519(a, 9)',
+      fips: 'RFC 7748 §6.1', values: pub, sources: () => allPriv },
+    { ...base, id: 'tls.keyShare', label: 'KeyShareEntry', op: '0x11EC ‖ 0x04C0 ‖ ek ‖ X25519 公钥',
+      title: 'KeyShareEntry = 0x11EC ‖ 0x04C0 ‖ ek ‖ X25519 公钥', fips: 'draft-ietf-tls-ecdhe-mlkem',
+      values: [...KEY_SHARE_HEAD, ...ek, ...pub],
+      sources: concat([{ step: null, len: 4 }, { step: 'kg.ek', len: 1184 }, { step: 'tls.xPub', len: 32 }]) },
+  ];
+}
 
 export type ExchangeInput = { d: Uint8Array; z: Uint8Array; m: Uint8Array; tamper: boolean };
 export type ExchangeResult = {
@@ -41,6 +64,7 @@ export function runExchange(input: ExchangeInput): ExchangeResult {
   const cDec = c.slice();
   if (input.tamper) cDec[0] ^= 1;
   const kDec = decaps(dk, cDec, rec);
+  steps.push(...tlsSteps(ek));
   const cPrime = steps.find((s) => s.id === 'de.cPrime')!.values;
   const rejected = cPrime.some((b, i) => b !== cDec[i]);
   const r = { input, steps, ek, dk, c, cDec, kEnc, kDec, rejected };

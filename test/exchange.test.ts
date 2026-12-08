@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { bytesToHex, concatBytes } from '@noble/hashes/utils.js';
 import keygenVec from './vectors/acvp-mlkem768-keygen.json';
 import encapDecapVec from './vectors/acvp-mlkem768-encapdecap.json';
-import { DEFAULT, crossCheck, defaultInput, parseSeed, runExchange } from '../src/exchange';
+import { DEFAULT, X25519_PRIV, X25519_PUB, crossCheck, defaultInput, parseSeed, runExchange } from '../src/exchange';
 
 const kgCase = keygenVec.tests.find((t) => t.tcId === DEFAULT.keygenTcId)!;
 const enCase = encapDecapVec.encapsulation.find((t) => t.tcId === DEFAULT.mTcId)!;
@@ -71,6 +71,24 @@ describe('exchange', () => {
     const flip = (x: Uint8Array, i: number) => x.map((b, j) => (j === i ? b ^ 1 : b));
     expect(crossCheck({ ...r, ek: flip(r.ek, 100) })).toEqual(['ek']);
     expect(crossCheck({ ...r, kDec: flip(r.kDec, 31) })).toEqual(['K(Decaps)']);
+  });
+});
+
+describe('tls', () => {
+  it('keyShare is group, length, ek and the X25519 public key', () => {
+    const r = runExchange(defaultInput());
+    expect(r.steps.filter((s) => s.section === 'tls').map((s) => s.id)).toEqual(['tls.xPriv', 'tls.xPub', 'tls.keyShare']);
+    const ks = r.steps.find((s) => s.id === 'tls.keyShare')!.values;
+    expect(ks).toHaveLength(1220);
+    expect(ks.slice(0, 4)).toEqual([0x11, 0xec, 0x04, 0xc0]);
+    expect(ks.slice(4, 1188)).toEqual([...r.ek]);
+    expect(bytesToHex(Uint8Array.from(ks.slice(1188)))).toBe(X25519_PUB);
+  });
+
+  it('X25519 constant matches RFC 7748', () => {
+    const key = Buffer.from('302e020100300506032b656e04220420' + X25519_PRIV, 'hex');
+    const spki = createPublicKey(createPrivateKey({ key, format: 'der', type: 'pkcs8' })).export({ type: 'spki', format: 'der' });
+    expect(spki.subarray(-32).toString('hex')).toBe(X25519_PUB);
   });
 });
 

@@ -151,3 +151,13 @@ describe('encaps/decaps mapping', () => {
     expect(r.indirect.map((x) => x.step)).toContain('kg.d');
   });
 });
+
+describe('tls mapping', () => {
+  const { steps } = runExchange(defaultInput());
+
+  it('keyShare bytes map to ek and the X25519 public key; the header has no source', () => {
+    expect(upstream(steps, 'tls.keyShare', 4).direct).toEqual([{ step: 'kg.ek', indices: [0] }]);
+    expect(upstream(steps, 'tls.keyShare', 1219).direct).toEqual([{ step: 'tls.xPub', indices: [31] }]);
+    expect(upstream(steps, 'tls.keyShare', 0).direct).toEqual([]);
+  });
+});
