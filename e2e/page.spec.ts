@@ -402,3 +402,96 @@ test.describe('story7 tls key share', () => {
     expect(ks2.slice(0, 8) + ks2.slice(-64)).toBe(ks.slice(0, 8) + ks.slice(-64));
   });
 });
+
+test.describe('integration', () => {
+  test('last ACVP keygen case end to end', async ({ page }) => {
+    const v = keygenVector(50);
+    await page.goto('./');
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+    await page.locator('#in-d').fill(v.d);
+    await page.locator('#in-z').fill(v.z);
+    await page.locator('#in-m').fill('a'.repeat(64));
+    await page.locator('#btn-run').click();
+    await expect(page.locator('#kg-source')).toHaveText('来源：手动输入的种子');
+    expect(await hexOf(page, 'kg.ek')).toBe(v.ek.toLowerCase());
+    expect(await hexOf(page, 'kg.dk')).toBe(v.dk.toLowerCase());
+    expect(await hexOf(page, 'en.m')).toBe('a'.repeat(64));
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+    const enK = await hexOf(page, 'en.K');
+    expect(await hexOf(page, 'de.K')).toBe(enK);
+    await expect(page.locator('#de-verdict')).toHaveText('c′ = c → 采用 K′');
+
+    await page.locator('#tamper').check();
+    await expect(page.locator('#de-verdict')).toHaveText('c′ ≠ c → 隐式拒绝，K = K̄ = J(z‖c)');
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+    expect(await hexOf(page, 'de.K')).not.toBe(enK);
+    expect(await hexOf(page, 'kg.ek')).toBe(v.ek.toLowerCase());
+  });
+
+  test('error then successful retry', async ({ page }) => {
+    await page.goto('./');
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+    const ek = await hexOf(page, 'kg.ek');
+    const d = page.locator('#in-d');
+    await d.fill(DEFAULT.d.slice(1));
+    await page.locator('#btn-run').click();
+    await expect(page.locator('#err-d')).toHaveText('d 必须是 64 个十六进制字符（32 字节）');
+    await expect(d).toHaveAttribute('aria-invalid', 'true');
+
+    await d.press('End');
+    await d.press('0');
+    await page.locator('#btn-run').click();
+    await expect(page.locator('#kg-source')).toHaveText('来源：手动输入的种子');
+    await expect(page.locator('#err-d')).toHaveText('');
+    await expect(d).not.toHaveAttribute('aria-invalid', 'true');
+    expect(await hexOf(page, 'kg.d')).toBe(DEFAULT.d.slice(1) + '0');
+    expect(await hexOf(page, 'kg.ek')).not.toBe(ek);
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+  });
+
+  test('screenshots', async ({ page }) => {
+    for (const { width, height } of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('./');
+      await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+      const shot = (state: string) => page.screenshot({ path: `test-results/shots/${width}x${height}-${state}.png` });
+      await shot('default');
+
+      await cell(page, 'kg.ek', 1).click();
+      await expect(page.locator('#panel')).toContainText('ek[1] ←');
+      await shot('select-ek1');
+      await page.keyboard.press('Escape');
+
+      await page.locator('#in-d').fill(DEFAULT.d.slice(1));
+      await page.locator('#btn-run').click();
+      await expect(page.locator('#err-d')).toHaveText('d 必须是 64 个十六进制字符（32 字节）');
+      await shot('d-error');
+
+      await page.locator('#btn-reset').click();
+      await expect(page.locator('#err-d')).toHaveText('');
+      await page.locator('#tamper').check();
+      await expect(page.locator('#de-verdict')).toContainText('隐式拒绝');
+      await page.locator('#card-de\\.c').evaluate((el) => el.scrollIntoView());
+      await shot('tampered');
+    }
+  });
+
+  test('timings', async ({ page }) => {
+    await page.goto('./');
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+    // ms from clicking `trigger` until `target` mutates, measured inside the page.
+    const timeUntil = (trigger: string, target: string) =>
+      page.evaluate(([trigger, target]) => new Promise<number>((resolve) => {
+        const t0 = performance.now();
+        new MutationObserver((_, o) => { o.disconnect(); resolve(performance.now() - t0); })
+          .observe(document.querySelector(target)!, { subtree: true, childList: true, characterData: true });
+        document.querySelector<HTMLElement>(trigger)!.click();
+      }), [trigger, target] as const);
+
+    const recompute = await timeUntil('#btn-random', '#badge');
+    const trace = await timeUntil('[data-step="de.K"][data-index="0"]', '#panel');
+    console.log(`random reseed -> badge: ${recompute.toFixed(0)} ms; click de.K[0] -> panel: ${trace.toFixed(0)} ms`);
+    expect(recompute).toBeLessThan(5000);
+    expect(trace).toBeLessThan(1000);
+  });
+});
