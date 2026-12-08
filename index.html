@@ -9,7 +9,15 @@
   <body>
     <h1>图解 ML-KEM：一次真实后量子密钥交换里的每个字节</h1>
     <noscript><p>本页需要 JavaScript 在浏览器里实时计算 ML-KEM</p></noscript>
-    <main id="app"></main>
+    <div class="layout">
+      <main id="app">
+        <section id="keygen"><h2>KeyGen</h2><div class="cards" data-cards="keygen"></div></section>
+        <section id="encaps"><h2>Encaps</h2><div class="cards" data-cards="encaps"></div></section>
+        <section id="decaps"><h2>Decaps</h2><div class="cards" data-cards="decaps"></div></section>
+        <section id="tls"><h2>TLS 中的 X25519MLKEM768</h2><div class="cards" data-cards="tls"></div></section>
+      </main>
+      <aside id="panel" aria-live="polite"><p>点击任意字节或系数，查看它从哪里来</p></aside>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

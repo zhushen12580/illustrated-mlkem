@@ -1,0 +1,80 @@
+// Cards, click-to-trace highlighting and the provenance panel.
+import type { ExchangeResult } from './exchange';
+import { Q } from './mlkem';
+import { type Ref, type Step, cellName, refText, upstream } from './trace';
+
+const EMPTY = '点击任意字节或系数，查看它从哪里来';
+const MARKS = ['selected', 'src-direct', 'src-indirect'];
+
+let steps: Step[] = [];
+let byId = new Map<string, Step>();
+let cells = new Map<string, HTMLElement[]>();
+let lit: HTMLElement[] = []; // cells currently carrying a MARKS class
+
+const panel = () => document.getElementById('panel')!;
+
+const cellText = (s: Step, v: number) =>
+  s.kind === 'bytes' ? v.toString(16).padStart(2, '0') : String(s.centered && v > Q / 2 ? v - Q : v);
+
+const sizeText = (s: Step) => (s.kind === 'bytes' ? `${s.values.length} 字节` : `${s.polys} × 256 个系数`);
+
+const cardHtml = (s: Step) =>
+  `<article class="card" id="card-${s.id}"><h3>${s.title}</h3>` +
+  `<p class="meta"><span class="fips">${s.fips}</span> · <span class="size">${sizeText(s)}</span></p>` +
+  `<div class="grid" data-block="${s.id}" tabindex="0" aria-label="${s.label} 的格子">` +
+  s.values.map((v, i) => `<span class="cell" data-step="${s.id}" data-index="${i}">${cellText(s, v)}</span>`).join('') +
+  `</div></article>`;
+
+export function initView(): void {
+  document.getElementById('app')!.addEventListener('click', (e) => {
+    const el = (e.target as Element).closest<HTMLElement>('.cell');
+    if (el) select(el.dataset.step!, Number(el.dataset.index));
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') clearSelection();
+  });
+}
+
+export function render(r: ExchangeResult): void {
+  steps = r.steps;
+  byId = new Map(steps.map((s) => [s.id, s]));
+  for (const box of document.querySelectorAll<HTMLElement>('[data-cards]')) {
+    box.innerHTML = steps.filter((s) => s.section === box.dataset.cards).map(cardHtml).join('');
+  }
+  cells = new Map(steps.map((s) => [s.id, [...document.querySelector(`[data-block="${s.id}"]`)!.children] as HTMLElement[]]));
+  clearSelection();
+}
+
+export function clearSelection(): void {
+  for (const el of lit) el.classList.remove(...MARKS);
+  lit = [];
+  panel().innerHTML = `<p>${EMPTY}</p>`;
+}
+
+export function select(stepId: string, index: number): void {
+  clearSelection();
+  const step = byId.get(stepId)!;
+  const { direct, indirect } = upstream(steps, stepId, index);
+  const mark = (refs: Ref[], cls: string) => {
+    for (const { step: id, indices } of refs) {
+      for (const i of indices) {
+        const el = cells.get(id)![i];
+        el.classList.add(cls);
+        lit.push(el);
+      }
+    }
+  };
+  mark([{ step: stepId, indices: [index] }], 'selected');
+  mark(direct, 'src-direct');
+  mark(indirect, 'src-indirect');
+
+  const name = cellName(step, index);
+  if (direct.length === 0) {
+    panel().innerHTML = `<p>${name}：输入或常量，没有上游</p>`;
+    return;
+  }
+  const head = `${name} ← ${step.op}：${direct.map((r) => refText(byId.get(r.step)!, r.indices)).join('；')}`;
+  const ids = [...new Set([...direct, ...indirect].map((r) => r.step))];
+  const items = ids.map((id) => `<li>${byId.get(id)!.title} <a class="jump" href="#card-${id}">跳到</a></li>`);
+  panel().innerHTML = `<p>${head}</p><ol>${items.join('')}</ol>`;
+}
