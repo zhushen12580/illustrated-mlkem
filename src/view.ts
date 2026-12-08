@@ -2,7 +2,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import type { ExchangeResult } from './exchange';
 import { Q } from './mlkem';
-import { type Ref, type Step, cellName, refText, upstream } from './trace';
+import { type Level, type Ref, type Step, cellName, levels, refText, upstream } from './trace';
 
 const EMPTY = '点击任意字节或系数，查看它从哪里来';
 const MARKS = ['selected', 'src-direct', 'src-indirect'];
@@ -139,7 +139,15 @@ export function select(stepId: string, index: number): void {
     return;
   }
   const head = `${name} ← ${step.op}：${direct.map((r) => refText(byId.get(r.step)!, r.indices)).join('；')}`;
-  const ids = [...new Set([...direct, ...indirect].map((r) => r.step))];
-  const items = ids.map((id) => `<li>${byId.get(id)!.title} <a class="jump" href="#card-${id}">跳到</a></li>`);
-  panel().innerHTML = `<p>${head}</p><ol>${items.join('')}</ol>`;
+  const chain = levels(steps, stepId, index, [...direct, ...indirect]).map(levelHtml).join('');
+  panel().innerHTML = `<p>${head}</p><ol class="chain">${chain}</ol>`;
 }
+
+// Input links name the card they lead to; labels alone are ambiguous (Encaps and Decaps both have c and K).
+const levelHtml = (level: Level, n: number) =>
+  `<li>第 ${n + 1} 级<ul>` +
+  level.map(({ step: id, inputs }) => {
+    const from = inputs.length ? ` ← ${inputs.map((x) => `<a href="#card-${x}">${byId.get(x)!.label}</a>`).join('、')}` : '（没有上游）';
+    return `<li>${byId.get(id)!.title}${from} <a class="jump" href="#card-${id}">跳到</a></li>`;
+  }).join('') +
+  `</ul></li>`;

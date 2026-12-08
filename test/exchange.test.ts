@@ -1,9 +1,10 @@
 import { createHash, createPrivateKey, createPublicKey } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { bytesToHex, concatBytes } from '@noble/hashes/utils.js';
+import { bytesToHex, concatBytes, hexToBytes } from '@noble/hashes/utils.js';
 import keygenVec from './vectors/acvp-mlkem768-keygen.json';
 import encapDecapVec from './vectors/acvp-mlkem768-encapdecap.json';
 import { DEFAULT, X25519_PRIV, X25519_PUB, crossCheck, defaultInput, parseSeed, runExchange } from '../src/exchange';
+import { decaps, encaps, keygen } from '../src/mlkem';
 
 const kgCase = keygenVec.tests.find((t) => t.tcId === DEFAULT.keygenTcId)!;
 const enCase = encapDecapVec.encapsulation.find((t) => t.tcId === DEFAULT.mTcId)!;
@@ -45,6 +46,31 @@ describe('exchange', () => {
     expect(values('en.K')).toEqual([...r.kEnc]);
     expect(values('de.c')).toEqual([...r.cDec]);
     expect(values('de.K')).toEqual([...r.kDec]);
+  });
+
+  // The plain functions run without a recorder, so a difference caused by tracing would show up here.
+  it('traced values equal the plain functions, incl. implicit rejection', () => {
+    const seeds = [defaultInput(), ...keygenVec.tests.slice(1, 3).map((t, n) => ({
+      ...defaultInput(), d: hexToBytes(t.d), z: hexToBytes(t.z), m: hexToBytes(encapDecapVec.encapsulation[n + 1].m),
+    }))];
+    for (const seed of seeds) {
+      for (const tamper of [false, true]) {
+        const input = { ...seed, tamper };
+        const { steps } = runExchange(input);
+        const values = (id: string) => steps.find((s) => s.id === id)!.values;
+        const { ek, dk } = keygen(input.d, input.z);
+        const { K, c } = encaps(ek, input.m);
+        const cDec = c.map((b, i) => (tamper && i === 0 ? b ^ 1 : b));
+        const kDec = decaps(dk, cDec);
+        expect(values('kg.ek')).toEqual([...ek]);
+        expect(values('kg.dk')).toEqual([...dk]);
+        expect(values('en.c')).toEqual([...c]);
+        expect(values('en.K')).toEqual([...K]);
+        expect(values('de.c')).toEqual([...cDec]);
+        expect(values('de.K')).toEqual([...kDec]);
+        expect(bytesToHex(kDec) === bytesToHex(K)).toBe(!tamper);
+      }
+    }
   });
 
   it('default exchange agrees with itself and noble', () => {

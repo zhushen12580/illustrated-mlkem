@@ -15,6 +15,7 @@ const randomHex = () => bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
 const fill = (s: Seeds) => NAMES.forEach((k) => (field(k).value = s[k]));
 
 let lastRandom: Seeds | null = null;
+let shownTamper = false; // tamper state of the exchange on screen
 
 // Decision 9.
 const kgSource = ({ d, z }: ExchangeInput) => {
@@ -35,6 +36,7 @@ function compute(): void {
   if (!d.ok || !z.ok || !m.ok) return;
   const r = runExchange({ d: d.bytes, z: z.bytes, m: m.bytes, tamper: tamperBox().checked });
   render(r);
+  shownTamper = r.input.tamper;
   byId('kg-source').textContent = kgSource(r.input);
 }
 
@@ -54,6 +56,8 @@ async function recompute(origin: Origin): Promise<void> {
   } catch (e) {
     status.textContent = `计算失败：${e instanceof Error ? e.message : String(e)}`;
   } finally {
+    // Invalid input or a failed run keeps the old result, so the switch goes back to match it.
+    tamperBox().checked = shownTamper;
     controls().forEach((el) => (el.disabled = false));
   }
 }

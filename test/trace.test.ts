@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Step, cellName, concat, decodeSrc, encodeSrc, range, refText, upstream } from '../src/trace';
+import { type Step, cellName, concat, decodeSrc, encodeSrc, levels, range, refText, upstream } from '../src/trace';
 import { defaultInput, runExchange } from '../src/exchange';
 
 const T_HAT = 't̂', A_HAT = 'Â', S_HAT = 'ŝ', RHO = 'ρ';
@@ -108,6 +108,17 @@ describe('keygen mapping', () => {
     expect(ids).toEqual(expect.arrayContaining(['kg.A', 'kg.sHat', 'kg.eHat', 'kg.s', 'kg.e', 'kg.rho', 'kg.sigma', 'kg.d']));
     expect(ids).not.toContain('kg.z');
   });
+
+  it('levels list ek[1] provenance in dependency order, d after sigma', () => {
+    const { direct, indirect } = upstream(steps, 'kg.ek', 1);
+    expect(levels(steps, 'kg.ek', 1, [...direct, ...indirect])).toEqual([
+      [{ step: 'kg.tHat', inputs: ['kg.A', 'kg.sHat', 'kg.eHat'] }],
+      [{ step: 'kg.A', inputs: ['kg.rho'] }, { step: 'kg.sHat', inputs: ['kg.s'] }, { step: 'kg.eHat', inputs: ['kg.e'] }],
+      [{ step: 'kg.rho', inputs: ['kg.d'] }, { step: 'kg.s', inputs: ['kg.sigma'] }, { step: 'kg.e', inputs: ['kg.sigma'] }],
+      [{ step: 'kg.sigma', inputs: ['kg.d'] }],
+      [{ step: 'kg.d', inputs: [] }],
+    ]);
+  });
 });
 
 describe('encaps/decaps mapping', () => {
@@ -149,6 +160,30 @@ describe('encaps/decaps mapping', () => {
     const r = upstream(steps, 'de.K', 0);
     expect(performance.now() - t0).toBeLessThan(500);
     expect(r.indirect.map((x) => x.step)).toContain('kg.d');
+  });
+
+  // levels() relies on this: walking the steps backwards visits every consumer before its inputs.
+  it('every step reads only earlier steps', () => {
+    for (const ss of [steps, tampered]) {
+      const pos = new Map(ss.map((s, n) => [s.id, n]));
+      for (const [n, s] of ss.entries()) {
+        const read = new Set(s.values.flatMap((_, i) => s.sources(i).map((r) => r.step)));
+        for (const id of read) expect(pos.get(id), `${s.id} reads ${id}`).toBeLessThan(n);
+      }
+    }
+  });
+
+  it('levels put every input after all of its consumers', () => {
+    const { direct, indirect } = upstream(steps, 'de.K', 0);
+    const lv = levels(steps, 'de.K', 0, [...direct, ...indirect]);
+    const at = new Map(lv.flatMap((l, n) => l.map((x) => [x.step, n] as const)));
+    expect([...at.keys()].sort()).toEqual([...new Set([...direct, ...indirect].map((r) => r.step))].sort());
+    for (const l of lv) for (const { step, inputs } of l) for (const x of inputs) expect(at.get(x)!).toBeGreaterThan(at.get(step)!);
+    expect(lv.at(-1)!.map((x) => x.step)).toContain('kg.d');
+    // m′ is a direct source of c′ but also feeds r′, so it sits below r′.
+    const cp = upstream(steps, 'de.cPrime', 0);
+    const cpAt = new Map(levels(steps, 'de.cPrime', 0, [...cp.direct, ...cp.indirect]).flatMap((l, n) => l.map((x) => [x.step, n] as const)));
+    expect(cpAt.get('de.m')).toBeGreaterThan(cpAt.get('de.rPrime')!);
   });
 });
 

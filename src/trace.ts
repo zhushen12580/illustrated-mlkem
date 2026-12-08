@@ -63,6 +63,31 @@ export function upstream(steps: Step[], stepId: string, index: number): { direct
   return { direct: refs(direct), indirect: refs(indirect) };
 }
 
+export type Level = { step: string; inputs: string[] }[];
+
+// Step-level view of a trace (traced = upstream's direct ++ indirect): each traced step with the traced steps it
+// was computed from. A step sits one level past the deepest step it feeds, so d lands after σ, not beside it.
+// Walking the steps backwards visits consumers first because a step only reads earlier steps.
+export function levels(steps: Step[], stepId: string, index: number, traced: Ref[]): Level[] {
+  const cells = new Map<string, number[]>([[stepId, [index]]]);
+  for (const r of traced) cells.set(r.step, [...(cells.get(r.step) ?? []), ...r.indices]);
+  const inputs = new Map<string, string[]>();
+  const depth = new Map([[stepId, 0]]);
+  for (const s of [...steps].reverse()) {
+    const lv = depth.get(s.id);
+    if (lv === undefined) continue;
+    const from = [...new Set(cells.get(s.id)!.flatMap((i) => s.sources(i).map((r) => r.step)))].filter((id) => cells.has(id));
+    inputs.set(s.id, from);
+    for (const id of from) depth.set(id, Math.max(depth.get(id) ?? 0, lv + 1));
+  }
+  const out: Level[] = [];
+  for (const s of steps) {
+    const lv = depth.get(s.id);
+    if (lv) (out[lv - 1] ??= []).push({ step: s.id, inputs: inputs.get(s.id)! });
+  }
+  return out;
+}
+
 const polyName = (step: Step, p: number) => {
   const n = step.polys ?? step.values.length / 256;
   if (n === 9) return `${step.label}[${Math.floor(p / 3)}][${p % 3}]`;

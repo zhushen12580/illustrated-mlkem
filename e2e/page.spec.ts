@@ -80,6 +80,7 @@ test.describe('story1 smoke', () => {
 test.describe('story2 trace ek byte', () => {
   test('click ek bytes, follow the chain, clear with Escape', async ({ page }) => {
     await page.goto('./');
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
     await expect(page.locator('#panel')).toContainText(EMPTY_PANEL);
     // ACVP keyGen tcId 26 d, rendered as lowercase hex bytes.
     expect(await hexOf(page, 'kg.d')).toBe('662f991d44c84d2580dd89393968ec2ddd33b905195c3596ec5293cd714f78cb');
@@ -97,6 +98,17 @@ test.describe('story2 trace ek byte', () => {
     await expect(panel).toContainText('ek[1] ←');
     await expect(panel).toContainText('t̂[0] 系数 0、1');
     await expect(panel.locator('[data-step]')).toHaveCount(0);
+    // Level by level, each step names the steps it was computed from: d → ρ → Â and d → σ → s/e.
+    const levels = panel.locator('ol.chain > li');
+    await expect(levels).toHaveCount(5);
+    await expect(levels.nth(0)).toContainText('t̂ = Â∘ŝ + ê ← Â、ŝ、ê');
+    await expect(levels.nth(1)).toContainText('Â = SampleNTT(ρ‖j‖i) ← ρ');
+    await expect(levels.nth(1)).toContainText('ŝ = NTT(s) ← s');
+    await expect(levels.nth(2)).toContainText('ρ = G(d‖k) 的前 32 字节 ← d');
+    await expect(levels.nth(2)).toContainText('s = SamplePolyCBD₂(PRF₂(σ, N)) ← σ');
+    await expect(levels.nth(3)).toContainText('σ = G(d‖k) 的后 32 字节 ← d');
+    await expect(levels.nth(4)).toContainText('d：32 字节随机种子（没有上游）');
+    await expect(levels.nth(3).locator('a:not(.jump)')).toHaveAttribute('href', '#card-kg.d');
     const jump = panel.locator('a.jump[href="#card-kg.d"]');
     await expect(jump).toHaveCount(1);
     await jump.click();
@@ -245,6 +257,9 @@ test.describe('story4 recompute', () => {
     await expect(page.locator('#badge')).toHaveText(BADGE_OK);
     expect(await hexOf(page, 'en.K')).toBe(await hexOf(page, 'de.K'));
     await expect(page.locator('#kg-source')).toContainText('随机种子（浏览器 crypto.getRandomValues）');
+    // The intro must not claim the exchange below still runs on the NIST vector.
+    await expect(page.locator('.intro')).not.toContainText('下面是一次用 NIST 官方测试向量跑完的');
+    await expect(page.locator('.intro')).toContainText('默认例子用 NIST 官方测试向量');
     for (const id of ['btn-run', 'btn-random', 'btn-reset']) await expect(page.locator(`#${id}`)).toBeEnabled();
   });
 
@@ -364,6 +379,28 @@ test.describe('story6 implicit rejection', () => {
     await expect(page.locator('#de-verdict')).toContainText('c′ = c → 采用 K′');
     await expect(page.locator('.tampered')).toHaveCount(0);
     expect(await hexOf(page, 'de.K')).toBe(enK);
+  });
+
+  test('tamper switch follows the shown exchange when a seed is invalid', async ({ page }) => {
+    await page.goto('./');
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+    await page.locator('#in-d').fill('a');
+    await page.locator('#tamper').click();
+    await expect(page.locator('#err-d')).toHaveText('d 必须是 64 个十六进制字符（32 字节）');
+    await expect(page.locator('#tamper')).not.toBeChecked();
+    await expect(page.locator('#de-verdict')).toContainText('c′ = c → 采用 K′');
+    await expect(page.locator('.tampered')).toHaveCount(0);
+
+    // And the other way round: a tampered exchange stays ticked.
+    await page.locator('#in-d').fill(DEFAULT.d);
+    await page.locator('#tamper').check();
+    await expect(page.locator('.tampered')).toHaveCount(1);
+    await page.locator('#in-z').fill('');
+    await page.locator('#tamper').click();
+    await expect(page.locator('#err-z')).toHaveText('z 不能为空');
+    await expect(page.locator('#tamper')).toBeChecked();
+    await expect(page.locator('#de-verdict')).toContainText('c′ ≠ c → 隐式拒绝');
+    await expect(page.locator('.tampered')).toHaveCount(1);
   });
 });
 
