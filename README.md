@@ -16,12 +16,13 @@ No API keys, accounts or environment variables are needed.
 ## Install
 
 ```powershell
-git clone <repository-url> illustrated-mlkem
+$repoUrl = 'https://github.com/OWNER/illustrated-mlkem.git'
+git clone $repoUrl illustrated-mlkem
 cd illustrated-mlkem
 npm ci
 ```
 
-`<repository-url>` is the URL of this repository.
+Set `$repoUrl` to this repository's clone URL before running the block: replace `OWNER` with the account that hosts it, or paste the HTTPS URL from the repository's **Code** button.
 
 ## Usage
 
@@ -44,7 +45,7 @@ Open http://localhost:4173/illustrated-mlkem/.
 
 On the page:
 
-- **Click any cell** (a byte or a coefficient). Its direct sources get a solid fill, its indirect sources get a light fill, and the side panel lists the whole provenance chain with "跳到" (jump to) links. Press Esc to clear. Keyboard works too: Tab to a grid, move with the arrow keys, select with Enter.
+- **Click any cell** (a byte or a coefficient). Its direct sources get a solid fill, its indirect sources get a light fill, and the side panel lists the provenance chain level by level: each step with the steps it was computed from (for example σ ← d, then s ← σ), plus "跳到" (jump to) links. Press Esc to clear. Keyboard works too: Tab to a grid, move with the arrow keys, select with Enter.
 - **Change the seeds**: edit d, z or m (64 hex characters each) and click 「重算」 (recompute), click 「换个随机种子」 for random seeds, or 「恢复 NIST 向量」 to go back to the NIST vector. Invalid input shows an inline error and keeps the current result.
 - **Tamper toggle**: tick 「篡改密文（翻转 c[0] 最低位）」 to flip the lowest bit of c[0] before Decaps and watch implicit rejection return the pseudorandom key K̄ = J(z‖c) instead of an error.
 - Each byte card has a 「复制」 (copy) button that copies its value as lowercase hex.
@@ -77,6 +78,8 @@ This is an educational implementation. It is not constant-time and has no side-c
 
 ## Deployment
 
-`npm run build` writes only static files to `dist/`, built with base path `/illustrated-mlkem/`, so the folder can be deployed as-is to GitHub Pages at `https://<owner>.github.io/illustrated-mlkem/`.
+`npm run build` writes only static files to `dist/`, built with base path `/illustrated-mlkem/`.
+
+`.github/workflows/pages.yml` deploys the site on every push to `main`: it runs `npm ci`, the unit tests and `npm run build`, uploads `dist/` and publishes it to GitHub Pages at `https://<owner>.github.io/illustrated-mlkem/`. Enable it once under **Settings → Pages → Source: GitHub Actions**.
 
 Built with Claude Code & Codex
