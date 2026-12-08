@@ -115,6 +115,71 @@ test.describe('story2 trace ek byte', () => {
   });
 });
 
+test.describe('story3 keyboard and narrow', () => {
+  test('keyboard: one tab stop per grid, arrows move, Enter selects, Escape clears', async ({ page }) => {
+    await page.goto('./');
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+    const focusedBlock = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.block ?? '');
+    for (let n = 0; n < 400 && (await focusedBlock()) !== 'kg.ek'; n++) await page.keyboard.press('Tab');
+    expect(await focusedBlock()).toBe('kg.ek');
+    expect(await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle)).not.toBe('none');
+
+    const active = page.locator('[data-block="kg.ek"] .active');
+    await page.keyboard.press('ArrowRight');
+    await expect(active).toHaveAttribute('data-index', '1');
+    await page.keyboard.press('Enter');
+    await expect(cell(page, 'kg.ek', 1)).toHaveClass(/\bselected\b/);
+    await expect(cell(page, 'kg.tHat', 0)).toHaveClass(/\bsrc-direct\b/);
+    await expect(cell(page, 'kg.tHat', 1)).toHaveClass(/\bsrc-direct\b/);
+    await expect(page.locator('#panel')).toHaveAttribute('aria-live', 'polite');
+    await expect(page.locator('#panel')).toContainText('ek[1] ←');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.selected, .src-direct, .src-indirect')).toHaveCount(0);
+    await expect(page.locator('#panel')).toHaveText(EMPTY_PANEL);
+
+    // Clamped at the edges.
+    for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowUp']) await page.keyboard.press(key);
+    await expect(active).toHaveAttribute('data-index', '0');
+    await page.keyboard.press('ArrowDown');
+    await expect(active).toHaveAttribute('data-index', '16');
+
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement?.closest('[data-block="kg.ek"]'))).toBe(false);
+  });
+
+  test.describe('375px viewport', () => {
+    test.use({ viewport: { width: 375, height: 812 } });
+
+    test('no page-wide horizontal scroll, panel docked at the bottom, grids scroll inside', async ({ page }) => {
+      await page.goto('./');
+      await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+      const scrollWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
+      expect(await scrollWidth()).toBeLessThanOrEqual(375);
+      const box = (await page.locator('#panel').boundingBox())!;
+      expect(Math.abs(box.y + box.height - 812)).toBeLessThanOrEqual(2);
+      expect(box.width).toBeGreaterThanOrEqual(360);
+      expect(await page.locator('[data-block="kg.A"]').evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+
+      // ek[1100] packs t̂ coefficient 733 (poly 2, row 45, column 13): far outside the block's initial view.
+      for (const [ek, t] of [[1100, 733], [1, 0]]) {
+        await cell(page, 'kg.ek', ek).click();
+        const target = cell(page, 'kg.tHat', t);
+        await expect(target).toHaveClass(/\bsrc-direct\b/);
+        const inside = await target.evaluate((el) => {
+          const [c, g] = [el.getBoundingClientRect(), el.parentElement!.getBoundingClientRect()];
+          return c.top >= g.top - 1 && c.bottom <= g.bottom + 1 && c.left >= g.left - 1 && c.right <= g.right + 1;
+        });
+        expect(inside, `t̂[${t}] scrolled into view inside its block`).toBe(true);
+      }
+
+      await page.locator('#in-d').fill(DEFAULT.d.slice(1));
+      await page.locator('#btn-run').click();
+      await expect(page.locator('#err-d')).toHaveText('d 必须是 64 个十六进制字符（32 字节）');
+      expect(await scrollWidth()).toBeLessThanOrEqual(375);
+    });
+  });
+});
+
 test.describe('story4 recompute', () => {
   test('random seed recomputes every byte behind a busy state', async ({ page }) => {
     await page.goto('./');

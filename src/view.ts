@@ -28,12 +28,48 @@ const cardHtml = (s: Step) =>
   s.values.map((v, i) => `<span class="cell" data-step="${s.id}" data-index="${i}">${cellText(s, v)}</span>`).join('') +
   `</div></article>`;
 
+const COLS = 16; // decision 8: every grid row holds 16 cells
+const MOVES: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLS, ArrowDown: COLS };
+
+const setActive = (el: HTMLElement) => {
+  el.parentElement!.querySelector('.active')?.classList.remove('active');
+  el.classList.add('active');
+};
+
+// Scroll only the cell's own grid (its offsetParent); scrollIntoView would move the page too.
+function reveal(el: HTMLElement): void {
+  const grid = el.parentElement!;
+  grid.scrollTop = Math.min(Math.max(grid.scrollTop, el.offsetTop + el.offsetHeight - grid.clientHeight), el.offsetTop);
+  grid.scrollLeft = Math.min(Math.max(grid.scrollLeft, el.offsetLeft + el.offsetWidth - grid.clientWidth), el.offsetLeft);
+}
+
 export function initView(): void {
-  document.getElementById('app')!.addEventListener('click', (e) => {
+  const app = document.getElementById('app')!;
+  app.addEventListener('click', (e) => {
     const btn = (e.target as Element).closest<HTMLButtonElement>('.copy');
     if (btn) return void copy(btn);
     const el = (e.target as Element).closest<HTMLElement>('.cell');
-    if (el) select(el.dataset.step!, Number(el.dataset.index));
+    if (!el) return;
+    setActive(el);
+    select(el.dataset.step!, Number(el.dataset.index));
+  });
+  // Each grid is one tab stop: arrows move the active cell (clamped), Enter selects it.
+  app.addEventListener('focusin', (e) => {
+    const grid = e.target as HTMLElement;
+    if (grid.matches('.grid') && !grid.querySelector('.active')) setActive(grid.firstElementChild as HTMLElement);
+  });
+  app.addEventListener('keydown', (e) => {
+    const grid = e.target as HTMLElement;
+    if (!grid.matches('.grid')) return;
+    const i = Number(grid.querySelector<HTMLElement>('.active')!.dataset.index);
+    const move = MOVES[e.key];
+    if (e.key === 'Enter') select(grid.dataset.block!, i);
+    else if (move) {
+      const next = grid.children[Math.min(Math.max(i + move, 0), grid.children.length - 1)] as HTMLElement;
+      setActive(next);
+      reveal(next);
+    } else return;
+    e.preventDefault();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') clearSelection();
@@ -95,6 +131,7 @@ export function select(stepId: string, index: number): void {
   mark([{ step: stepId, indices: [index] }], 'selected');
   mark(direct, 'src-direct');
   mark(indirect, 'src-indirect');
+  for (const id of new Set(direct.map((r) => r.step))) reveal(document.querySelector<HTMLElement>(`[data-block="${id}"] .src-direct`)!);
 
   const name = cellName(step, index);
   if (direct.length === 0) {
