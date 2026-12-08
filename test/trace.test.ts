@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { type Step, cellName, concat, decodeSrc, encodeSrc, range, refText, upstream } from '../src/trace';
+
+const T_HAT = 't̂', A_HAT = 'Â', S_HAT = 'ŝ', RHO = 'ρ';
+
+const step = (id: string, kind: Step['kind'], n: number, sources: Step['sources'], label = id, polys?: number): Step => ({
+  id, section: 'keygen', label, op: id, title: id, fips: '', kind, values: new Array<number>(n).fill(0), polys, sources,
+});
+
+describe('source mappings', () => {
+  it('encodeSrc', () => {
+    expect(encodeSrc(12, 0)).toEqual([0]);
+    expect(encodeSrc(12, 1)).toEqual([0, 1]);
+    expect(encodeSrc(12, 2)).toEqual([1]);
+    expect(encodeSrc(12, 1151)).toEqual([767]);
+    expect(encodeSrc(10, 1)).toEqual([0, 1]);
+    expect(encodeSrc(4, 0)).toEqual([0, 1]);
+    expect(encodeSrc(1, 3)).toEqual(range(24, 32));
+  });
+
+  it('decodeSrc', () => {
+    expect(decodeSrc(12, 0)).toEqual([0, 1]);
+    expect(decodeSrc(12, 1)).toEqual([1, 2]);
+    expect(decodeSrc(10, 3)).toEqual([3, 4]);
+    expect(decodeSrc(4, 1)).toEqual([0]);
+    expect(decodeSrc(1, 9)).toEqual([1]);
+  });
+
+  it('concat', () => {
+    const f = concat([{ step: null, len: 4 }, { step: 'a', len: 3 }, { step: 'b', len: 2 }]);
+    expect(f(0)).toEqual([]);
+    expect(f(4)).toEqual([{ step: 'a', indices: [0] }]);
+    expect(f(8)).toEqual([{ step: 'b', indices: [1] }]);
+  });
+});
+
+describe('upstream', () => {
+  const steps: Step[] = [
+    step('x', 'bytes', 2, () => []),
+    step('y', 'bytes', 2, (i) => [{ step: 'x', indices: [i] }]),
+    step('z', 'bytes', 1, () => [{ step: 'y', indices: [1] }, { step: 'y', indices: [1, 0] }]),
+    step('w', 'bytes', 1, () => [{ step: 'nope', indices: [0] }, { step: 'z', indices: [0] }]),
+  ];
+
+  it('merges direct refs and lists the rest as indirect', () => {
+    expect(upstream(steps, 'z', 0)).toEqual({
+      direct: [{ step: 'y', indices: [0, 1] }],
+      indirect: [{ step: 'x', indices: [0, 1] }],
+    });
+  });
+
+  it('ignores refs to missing steps', () => {
+    const r = upstream(steps, 'w', 0);
+    expect(r.direct).toEqual([{ step: 'z', indices: [0] }]);
+    expect(r.indirect.map((x) => x.step)).toEqual(['y', 'x']);
+  });
+
+  it('returns empty lists for a cell without sources', () => {
+    expect(upstream(steps, 'x', 0)).toEqual({ direct: [], indirect: [] });
+  });
+});
+
+describe('names', () => {
+  const ek = step('kg.ek', 'bytes', 1184, () => [], 'ek');
+  const tHat = step('kg.tHat', 'poly', 768, () => [], T_HAT, 3);
+  const sHat = step('kg.sHat', 'poly', 768, () => [], S_HAT, 3);
+  const v = step('en.v', 'poly', 256, () => [], 'v', 1);
+  const A = step('kg.A', 'poly', 2304, () => [], A_HAT, 9);
+  const rho = step('kg.rho', 'bytes', 32, () => [], RHO);
+
+  it('cellName', () => {
+    expect(cellName(ek, 1)).toBe('ek[1]');
+    expect(cellName(tHat, 257)).toBe(`${T_HAT}[1] 系数 1`);
+    expect(cellName(v, 5)).toBe('v 系数 5');
+    expect(cellName(A, 3 * 256 + 2)).toBe(`${A_HAT}[1][0] 系数 2`);
+  });
+
+  it('refText', () => {
+    expect(refText(ek, range(0, 1152))).toBe('ek[0–1151]');
+    expect(refText(ek, [0, 1, 2, 5])).toBe('ek[0–2]、ek[5]');
+    expect(refText(rho, [0])).toBe(`${RHO}[0]`);
+    expect(refText(tHat, [0, 1])).toBe(`${T_HAT}[0] 系数 0、1`);
+    expect(refText(sHat, range(256, 512))).toBe(`${S_HAT}[1] 系数 0–255`);
+    expect(refText(tHat, [0, 1, 256, 257])).toBe(`${T_HAT}[0] 系数 0、1；${T_HAT}[1] 系数 0、1`);
+  });
+});
