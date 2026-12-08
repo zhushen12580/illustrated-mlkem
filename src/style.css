@@ -17,8 +17,12 @@ body {
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
-/* Decision 8: at <=800px the panel docks to the bottom; body padding keeps the page end reachable. */
+/* Decision 8: at <=800px the panel docks to the bottom; body padding keeps the page end reachable,
+   scroll-padding keeps Tab focus (and #jump targets) out from under the panel. */
 @media (max-width: 800px) {
+  html {
+    scroll-padding-bottom: 40vh;
+  }
   body {
     padding-bottom: 40vh;
   }
@@ -99,7 +103,7 @@ body {
 }
 /* Not colour alone: direct = solid fill + outline, indirect = light fill, selected = thick border. */
 .cell.src-indirect {
-  background: #fde8c8;
+  background: #fbd08f;
 }
 .cell.src-direct {
   background: #f4a03c;

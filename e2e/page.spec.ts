@@ -113,6 +113,24 @@ test.describe('story2 trace ek byte', () => {
     await cell(page, 'kg.d', 0).click();
     await expect(panel).toContainText('没有上游');
   });
+
+  test('highlights stay distinguishable in grayscale', async ({ page }) => {
+    await page.goto('./');
+    await cell(page, 'kg.ek', 1).click();
+    await page.mouse.move(0, 0);
+    // Rec. 709 luma of the cell background, the weights CSS grayscale() uses; transparent = white page.
+    const look = (step: string, i: number) => cell(page, step, i).evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const [r, g, b, a = 1] = cs.backgroundColor.match(/[\d.]+/g)!.map(Number);
+      return { gray: a === 0 ? 255 : 0.2126 * r + 0.7152 * g + 0.0722 * b, ring: cs.boxShadow };
+    });
+    const [selected, direct, indirect] = [await look('kg.ek', 1), await look('kg.tHat', 0), await look('kg.sHat', 0)];
+    expect(255 - indirect.gray, 'indirect fill visible on white').toBeGreaterThanOrEqual(35);
+    expect(indirect.gray - direct.gray, 'direct fill darker than indirect').toBeGreaterThanOrEqual(30);
+    expect(indirect.ring).toBe('none');
+    expect(direct.ring).toContain('1px');
+    expect(selected.ring).toContain('2px');
+  });
 });
 
 test.describe('story3 keyboard and narrow', () => {
@@ -176,6 +194,26 @@ test.describe('story3 keyboard and narrow', () => {
       await page.locator('#btn-run').click();
       await expect(page.locator('#err-d')).toHaveText('d 必须是 64 个十六进制字符（32 字节）');
       expect(await scrollWidth()).toBeLessThanOrEqual(375);
+    });
+
+    test('tabbing never leaves the focused element behind the bottom panel', async ({ page }) => {
+      await page.goto('./');
+      await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+      const hidden: string[] = [];
+      let stops = 0;
+      for (; stops < 100; stops++) {
+        await page.keyboard.press('Tab');
+        const r = await page.evaluate(() => {
+          const el = document.activeElement as HTMLElement;
+          if (el === document.body) return null;
+          const [box, panel] = [el.getBoundingClientRect(), document.getElementById('panel')!.getBoundingClientRect()];
+          return { name: el.dataset.block ?? el.dataset.copy ?? (el.id || el.tagName), obscured: box.bottom > panel.top + 1 };
+        });
+        if (!r) break;
+        if (r.obscured) hidden.push(r.name);
+      }
+      expect(stops).toBeGreaterThan(60);
+      expect(hidden).toEqual([]);
     });
   });
 });
