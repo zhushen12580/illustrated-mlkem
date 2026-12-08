@@ -5,6 +5,7 @@ export type Step = {
   id: string; section: Section;
   label: string; // symbol, e.g. 't̂', 'ek'
   op: string; // operation that produced it
+  parts?: number[]; // op is a ‖ b ‖ …: the length of each part
   title: string;
   fips: string;
   kind: 'bytes' | 'poly';
@@ -23,6 +24,15 @@ export const encodeSrc = (d: number, byteIndex: number) =>
 // ByteDecode_d: coefficient c occupies bits cd..cd+d−1, i.e. bytes ⌊cd/8⌋..⌊(cd+d−1)/8⌋.
 export const decodeSrc = (d: number, coefIndex: number) =>
   range(Math.floor((coefIndex * d) / 8), Math.floor((coefIndex * d + d - 1) / 8) + 1);
+
+// The part of a ‖-concatenation that produced cell i; any other op is returned whole.
+export function opAt(step: Step, i: number): string {
+  if (!step.parts) return step.op;
+  const ops = step.op.split(' ‖ ');
+  let end = 0;
+  for (const [k, len] of step.parts.entries()) if (i < (end += len)) return ops[k];
+  return step.op;
+}
 
 export function concat(parts: { step: string | null; len: number }[]): (i: number) => Ref[] {
   return (i) => {

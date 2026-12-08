@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Step, cellName, concat, decodeSrc, encodeSrc, levels, range, refText, upstream } from '../src/trace';
+import { type Step, cellName, concat, decodeSrc, encodeSrc, levels, opAt, range, refText, upstream } from '../src/trace';
 import { defaultInput, runExchange } from '../src/exchange';
 
 const T_HAT = 't̂', A_HAT = 'Â', S_HAT = 'ŝ', RHO = 'ρ';
@@ -184,6 +184,35 @@ describe('encaps/decaps mapping', () => {
     const cp = upstream(steps, 'de.cPrime', 0);
     const cpAt = new Map(levels(steps, 'de.cPrime', 0, [...cp.direct, ...cp.indirect]).flatMap((l, n) => l.map((x) => [x.step, n] as const)));
     expect(cpAt.get('de.m')).toBeGreaterThan(cpAt.get('de.rPrime')!);
+  });
+});
+
+describe('opAt', () => {
+  const { steps } = runExchange(defaultInput());
+  const byId = new Map(steps.map((s) => [s.id, s]));
+  const at = (id: string, i: number) => opAt(byId.get(id)!, i);
+
+  it('names only the concatenated part that produced the byte', () => {
+    expect(at('kg.ek', 1)).toBe('ByteEncode₁₂(t̂)');
+    expect(at('kg.ek', 1152)).toBe('ρ');
+    expect(at('kg.dk', 0)).toBe('dk_PKE');
+    expect(at('kg.dk', 1152)).toBe('ek');
+    expect(at('kg.dk', 2336)).toBe('H(ek)');
+    expect(at('kg.dk', 2399)).toBe('z');
+    expect(at('en.c', 959)).toBe('ByteEncode₁₀(Compress₁₀(u))');
+    expect(at('en.c', 960)).toBe('ByteEncode₄(Compress₄(v))');
+    expect(at('tls.keyShare', 4)).toBe('ek');
+    expect(at('tls.keyShare', 1219)).toBe('X25519 公钥');
+    expect(at('kg.tHat', 0)).toBe('Â∘ŝ + ê');
+  });
+
+  it('every concatenation lists part lengths that cover its values', () => {
+    const cats = steps.filter((s) => s.op.includes(' ‖ '));
+    expect(cats.map((s) => s.id)).toEqual(['kg.ek', 'kg.dk', 'en.c', 'tls.keyShare']);
+    for (const s of cats) {
+      expect(s.parts?.length, s.id).toBe(s.op.split(' ‖ ').length);
+      expect(s.parts!.reduce((a, b) => a + b), s.id).toBe(s.values.length);
+    }
   });
 });
 

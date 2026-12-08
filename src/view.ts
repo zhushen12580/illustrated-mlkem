@@ -2,7 +2,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import type { ExchangeResult } from './exchange';
 import { Q } from './mlkem';
-import { type Level, type Ref, type Step, cellName, levels, refText, upstream } from './trace';
+import { type Level, type Ref, type Step, cellName, levels, opAt, refText, upstream } from './trace';
 
 const EMPTY = '点击任意字节或系数，查看它从哪里来';
 const MARKS = ['selected', 'src-direct', 'src-indirect'];
@@ -138,7 +138,7 @@ export function select(stepId: string, index: number): void {
     panel().innerHTML = `<p>${name}：输入或常量，没有上游</p>`;
     return;
   }
-  const head = `${name} ← ${step.op}：${direct.map((r) => refText(byId.get(r.step)!, r.indices)).join('；')}`;
+  const head = `${name} ← ${opAt(step, index)}：${direct.map((r) => refText(byId.get(r.step)!, r.indices)).join('；')}`;
   const chain = levels(steps, stepId, index, [...direct, ...indirect]).map(levelHtml).join('');
   panel().innerHTML = `<p>${head}</p><ol class="chain">${chain}</ol>`;
 }

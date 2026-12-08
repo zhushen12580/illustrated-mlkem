@@ -4,7 +4,7 @@ Every byte of a real post-quantum key exchange, computed in your browser and cli
 
 English | [简体中文](README.zh-CN.md)
 
-**Live demo: [zhushen12580.github.io/illustrated-mlkem](https://zhushen12580.github.io/illustrated-mlkem/)**
+**Hosted demo: not online yet.** Once this repository is public and GitHub Pages is enabled (see [Deployment](#deployment)), the page will be served at `https://zhushen12580.github.io/illustrated-mlkem/`. Until then, run it locally with the four commands in [Quick start](#quick-start).
 
 ![Clicking byte ek[1] highlights the two t̂ coefficients it encodes, and the side panel lists its provenance level by level back to the seed d](docs/images/demo.png)
 

@@ -206,14 +206,14 @@ export function keygen(d: Uint8Array, z: Uint8Array, rec?: Recorder): { ek: Uint
       mkStep('kg.sHat', 'ŝ', 'NTT(s)', 'Alg. 13 第 16 行', sHat, perPoly('kg.s')),
       mkStep('kg.eHat', 'ê', 'NTT(e)', 'Alg. 13 第 17 行', eHat, perPoly('kg.e')),
       mkStep('kg.tHat', 't̂', 'Â∘ŝ + ê', 'Alg. 13 第 18 行', tHat, tHatSrc),
-      mkStep('kg.ek', 'ek', 'ByteEncode₁₂(t̂) ‖ ρ', 'Alg. 13 第 19 行', ek, (i) =>
-        i < 1152 ? [{ step: 'kg.tHat', indices: encodeSrc(12, i) }] : [{ step: 'kg.rho', indices: [i - 1152] }]),
+      { ...mkStep('kg.ek', 'ek', 'ByteEncode₁₂(t̂) ‖ ρ', 'Alg. 13 第 19 行', ek, (i) =>
+        i < 1152 ? [{ step: 'kg.tHat', indices: encodeSrc(12, i) }] : [{ step: 'kg.rho', indices: [i - 1152] }]), parts: [1152, 32] },
       mkStep('kg.dkPke', 'dk_PKE', 'ByteEncode₁₂(ŝ)', 'Alg. 13 第 20 行', dkPke, (i) =>
         [{ step: 'kg.sHat', indices: encodeSrc(12, i) }]),
       mkStep('kg.h', 'H(ek)', 'SHA3-256(ek)', 'Alg. 16 第 3 行', h, whole('kg.ek', 1184)),
-      mkStep('kg.dk', 'dk', 'dk_PKE ‖ ek ‖ H(ek) ‖ z', 'Alg. 16 第 3 行', dk, concat([
+      { ...mkStep('kg.dk', 'dk', 'dk_PKE ‖ ek ‖ H(ek) ‖ z', 'Alg. 16 第 3 行', dk, concat([
         { step: 'kg.dkPke', len: 1152 }, { step: 'kg.ek', len: 1184 }, { step: 'kg.h', len: 32 }, { step: 'kg.z', len: 32 },
-      ])),
+      ])), parts: [1152, 1184, 32, 32] },
     ].forEach(rec);
   }
   return { ek, dk };
@@ -273,8 +273,8 @@ export function encaps(ek: Uint8Array, m: Uint8Array, rec?: Recorder): { K: Uint
         [{ step: 'en.m', indices: decodeSrc(1, i) }]),
       mkStep('en.v', 'v', 'NTT⁻¹(t̂ᵀ∘ŷ) + e2 + μ', 'Alg. 14 第 21 行', [v], (i) =>
         [...vShared, { step: 'en.e2', indices: [i] }, { step: 'en.mu', indices: [i] }]),
-      mkStep('en.c', 'c', 'ByteEncode₁₀(Compress₁₀(u)) ‖ ByteEncode₄(Compress₄(v))', 'Alg. 14 第 22–24 行', c, (i) =>
-        i < 960 ? [{ step: 'en.u', indices: encodeSrc(10, i) }] : [{ step: 'en.v', indices: encodeSrc(4, i - 960) }]),
+      { ...mkStep('en.c', 'c', 'ByteEncode₁₀(Compress₁₀(u)) ‖ ByteEncode₄(Compress₄(v))', 'Alg. 14 第 22–24 行', c, (i) =>
+        i < 960 ? [{ step: 'en.u', indices: encodeSrc(10, i) }] : [{ step: 'en.v', indices: encodeSrc(4, i - 960) }]), parts: [960, 128] },
     ].forEach(rec);
   }
   return { K: key, c };

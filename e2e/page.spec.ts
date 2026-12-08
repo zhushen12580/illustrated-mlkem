@@ -95,8 +95,8 @@ test.describe('story2 trace ek byte', () => {
     }
     await expect(page.locator('[data-step="kg.z"]:is(.src-direct, .src-indirect)')).toHaveCount(0);
     const panel = page.locator('#panel');
-    await expect(panel).toContainText('ek[1] ←');
-    await expect(panel).toContainText('t̂[0] 系数 0、1');
+    // The headline names only the part of ek = ByteEncode₁₂(t̂) ‖ ρ that this byte comes from.
+    await expect(panel.locator('p').first()).toHaveText('ek[1] ← ByteEncode₁₂(t̂)：t̂[0] 系数 0、1');
     await expect(panel.locator('[data-step]')).toHaveCount(0);
     // Level by level, each step names the steps it was computed from: d → ρ → Â and d → σ → s/e.
     const levels = panel.locator('ol.chain > li');
@@ -117,6 +117,7 @@ test.describe('story2 trace ek byte', () => {
     await cell(page, 'kg.ek', 1152).click();
     await expect(cell(page, 'kg.rho', 0)).toHaveClass(/\bsrc-direct\b/);
     await expect(page.locator('[data-step="kg.tHat"]:is(.selected, .src-direct, .src-indirect)')).toHaveCount(0);
+    await expect(panel.locator('p').first()).toHaveText('ek[1152] ← ρ：ρ[0]');
 
     await page.keyboard.press('Escape');
     await expect(page.locator('.selected, .src-direct, .src-indirect')).toHaveCount(0);

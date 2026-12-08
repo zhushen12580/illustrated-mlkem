@@ -31,7 +31,7 @@ export function tlsSteps(ek: Uint8Array): Step[] {
       fips: 'RFC 7748 §6.1', values: pub, sources: () => allPriv },
     { ...base, id: 'tls.keyShare', label: 'KeyShareEntry', op: '0x11EC ‖ 0x04C0 ‖ ek ‖ X25519 公钥',
       title: 'KeyShareEntry = 0x11EC ‖ 0x04C0 ‖ ek ‖ X25519 公钥', fips: 'draft-ietf-tls-ecdhe-mlkem',
-      values: [...KEY_SHARE_HEAD, ...ek, ...pub],
+      values: [...KEY_SHARE_HEAD, ...ek, ...pub], parts: [2, 2, 1184, 32],
       sources: concat([{ step: null, len: 4 }, { step: 'kg.ek', len: 1184 }, { step: 'tls.xPub', len: 32 }]) },
   ];
 }
