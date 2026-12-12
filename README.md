@@ -4,7 +4,7 @@ Every byte of a real post-quantum key exchange, computed in your browser and cli
 
 English | [简体中文](README.zh-CN.md)
 
-**Hosted demo: not online yet.** Once this repository is public and GitHub Pages is enabled (see [Deployment](#deployment)), the page will be served at `https://zhushen12580.github.io/illustrated-mlkem/`. Until then, run it locally from a source checkout, as described in [Quick start](#quick-start).
+**Live demo: [https://zhushen12580.github.io/illustrated-mlkem/](https://zhushen12580.github.io/illustrated-mlkem/)** — or run it locally from a source checkout, as described in [Quick start](#quick-start).
 
 ![Clicking byte ek[1] highlights the two t̂ coefficients it encodes, and the side panel lists its provenance level by level back to the seed d](docs/images/demo.png)
 
@@ -39,7 +39,7 @@ npm run dev
 
 Open http://localhost:5173/illustrated-mlkem/.
 
-The GitHub repository is not public yet, so cloning it asks for credentials. It goes public together with the hosted demo; from then on you can get a checkout with `git clone https://github.com/zhushen12580/illustrated-mlkem.git`.
+To get a source checkout, run `git clone https://github.com/zhushen12580/illustrated-mlkem.git` and change into the `illustrated-mlkem` folder.
 
 ## Usage
 

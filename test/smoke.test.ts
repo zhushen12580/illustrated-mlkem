@@ -31,4 +31,16 @@ describe('smoke', () => {
       for (const b of blocks) expect(b, f).not.toContain('git clone');
     }
   });
+
+  it('READMEs link the live demo at the top and keep local steps', () => {
+    const live = 'https://zhushen12580.github.io/illustrated-mlkem/';
+    for (const f of ['README.md', 'README.zh-CN.md']) {
+      const md = readFileSync(f, 'utf8');
+      expect(md.split(/\r?\n/).slice(0, 10).join('\n'), f).toContain(`[${live}](${live})`);
+      for (const s of ['not online yet', 'not public yet', '尚未上线', '还没有公开']) expect(md, f).not.toContain(s);
+      for (const s of ['git clone https://github.com/zhushen12580/illustrated-mlkem.git', 'npm run dev', 'http://localhost:5173/illustrated-mlkem/']) {
+        expect(md, f).toContain(s);
+      }
+    }
+  });
 });
