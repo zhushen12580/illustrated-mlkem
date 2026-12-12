@@ -4,7 +4,7 @@ Every byte of a real post-quantum key exchange, computed in your browser and cli
 
 English | [简体中文](README.zh-CN.md)
 
-**Hosted demo: not online yet.** Once this repository is public and GitHub Pages is enabled (see [Deployment](#deployment)), the page will be served at `https://zhushen12580.github.io/illustrated-mlkem/`. Until then, run it locally with the four commands in [Quick start](#quick-start).
+**Hosted demo: not online yet.** Once this repository is public and GitHub Pages is enabled (see [Deployment](#deployment)), the page will be served at `https://zhushen12580.github.io/illustrated-mlkem/`. Until then, run it locally from a source checkout, as described in [Quick start](#quick-start).
 
 ![Clicking byte ek[1] highlights the two t̂ coefficients it encodes, and the side panel lists its provenance level by level back to the seed d](docs/images/demo.png)
 
@@ -30,14 +30,16 @@ The page runs a complete ML-KEM-768 (FIPS 203) key exchange — KeyGen → Encap
 
 Requires Node.js 22 and npm 10. No API keys, accounts or environment variables.
 
+In the root of a source checkout of this repository (the folder that contains `package.json`), run:
+
 ```powershell
-git clone https://github.com/zhushen12580/illustrated-mlkem.git
-cd illustrated-mlkem
 npm ci
 npm run dev
 ```
 
 Open http://localhost:5173/illustrated-mlkem/.
+
+The GitHub repository is not public yet, so cloning it asks for credentials. It goes public together with the hosted demo; from then on you can get a checkout with `git clone https://github.com/zhushen12580/illustrated-mlkem.git`.
 
 ## Usage
 

@@ -21,4 +21,14 @@ describe('smoke', () => {
     expect(blocks.length).toBeGreaterThan(0);
     for (const b of blocks) expect(b).not.toContain('<');
   });
+
+  // The repository goes public together with Pages; before that, cloning it fails with HTTP 401 for readers.
+  it('READMEs offer git clone only once the hosted demo link is live', () => {
+    for (const f of ['README.md', 'README.zh-CN.md']) {
+      const md = readFileSync(f, 'utf8');
+      if (md.includes('](https://zhushen12580.github.io/illustrated-mlkem/)')) continue;
+      const blocks = [...md.matchAll(/```powershell\r?\n([\s\S]*?)```/g)].map((m) => m[1]);
+      for (const b of blocks) expect(b, f).not.toContain('git clone');
+    }
+  });
 });

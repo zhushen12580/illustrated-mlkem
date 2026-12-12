@@ -4,7 +4,7 @@
 
 [English](README.md) | 简体中文
 
-**在线演示：尚未上线。** 仓库公开并开启 GitHub Pages（见[部署](#部署)）后，页面地址是 `https://zhushen12580.github.io/illustrated-mlkem/`。在此之前，请按[快速开始](#快速开始)里的四条命令在本地运行。
+**在线演示：尚未上线。** 仓库公开并开启 GitHub Pages（见[部署](#部署)）后，页面地址是 `https://zhushen12580.github.io/illustrated-mlkem/`。在此之前，请按[快速开始](#快速开始)从源码在本地运行。
 
 ![点击 ek[1]，t̂ 中被它编码的两个系数高亮，侧栏逐级列出它一直到种子 d 的来源](docs/images/demo.png)
 
@@ -28,14 +28,16 @@
 
 需要 Node.js 22 和 npm 10，不需要 API key、账号或环境变量。
 
+在本仓库源码的根目录（含 `package.json` 的那个目录）里运行：
+
 ```powershell
-git clone https://github.com/zhushen12580/illustrated-mlkem.git
-cd illustrated-mlkem
 npm ci
 npm run dev
 ```
 
 打开 http://localhost:5173/illustrated-mlkem/。
+
+GitHub 仓库目前还没有公开，克隆时会要求登录凭据。仓库会和在线演示同时公开，之后可以用 `git clone https://github.com/zhushen12580/illustrated-mlkem.git` 获取源码。
 
 ## 使用
 
