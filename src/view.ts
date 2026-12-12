@@ -54,9 +54,12 @@ export function initView(): void {
     select(el.dataset.step!, Number(el.dataset.index));
   });
   // Each grid is one tab stop: arrows move the active cell (clamped), Enter selects it.
+  // Keyboard focus scrolls the active cell into view; a click already points at a visible cell, so scrolling would misdirect it.
   app.addEventListener('focusin', (e) => {
     const grid = e.target as HTMLElement;
-    if (grid.matches('.grid') && !grid.querySelector('.active')) setActive(grid.firstElementChild as HTMLElement);
+    if (!grid.matches('.grid')) return;
+    if (!grid.querySelector('.active')) setActive(grid.firstElementChild as HTMLElement);
+    if (grid.matches(':focus-visible')) reveal(grid.querySelector<HTMLElement>('.active')!);
   });
   app.addEventListener('keydown', (e) => {
     const grid = e.target as HTMLElement;

@@ -178,6 +178,41 @@ test.describe('story3 keyboard and narrow', () => {
     expect(await page.evaluate(() => !!document.activeElement?.closest('[data-block="kg.ek"]'))).toBe(false);
   });
 
+  // Review F-a2e0484d8077: returning keyboard focus to a grid scrolled away from its active cell must reveal that cell.
+  test('keyboard focus reveals the active cell; a click is not scrolled away', async ({ page }) => {
+    await page.goto('./');
+    await expect(page.locator('#badge')).toHaveText(BADGE_OK);
+    const grid = page.locator('[data-block="kg.ek"]');
+    const activeVisible = () =>
+      grid.evaluate((g) => {
+        const a = g.querySelector<HTMLElement>('.active')!;
+        return a.offsetTop >= g.scrollTop && a.offsetTop + a.offsetHeight <= g.scrollTop + g.clientHeight;
+      });
+    const focusedBlock = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.block ?? '');
+    const tabToEk = async () => {
+      for (let n = 0; n < 400 && (await focusedBlock()) !== 'kg.ek'; n++) await page.keyboard.press('Tab');
+      expect(await focusedBlock()).toBe('kg.ek');
+    };
+
+    await tabToEk();
+    await page.keyboard.press('ArrowRight');
+    await expect(grid.locator('.active')).toHaveAttribute('data-index', '1');
+    await grid.evaluate((g) => (g.scrollTop = g.scrollHeight));
+    expect(await activeVisible()).toBe(false);
+    await page.locator('#in-d').focus();
+    await tabToEk();
+    await expect(grid.locator('.active')).toHaveAttribute('data-index', '1');
+    expect(await activeVisible()).toBe(true);
+
+    // Mouse: the clicked cell is already on screen, so focusing the grid must not scroll it out from under the pointer.
+    await page.locator('#in-d').focus();
+    await grid.evaluate((g) => (g.scrollTop = g.scrollHeight));
+    const before = await grid.evaluate((g) => g.scrollTop);
+    await cell(page, 'kg.ek', 1183).click();
+    await expect(cell(page, 'kg.ek', 1183)).toHaveClass(/\bselected\b/);
+    expect(await grid.evaluate((g) => g.scrollTop)).toBe(before);
+  });
+
   test.describe('375px viewport', () => {
     test.use({ viewport: { width: 375, height: 812 } });
 
